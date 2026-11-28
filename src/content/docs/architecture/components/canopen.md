@@ -109,8 +109,12 @@ with a `void *context`, unless `cancel_sdo()` drops it; writes may pass no callb
 void MyComponent::read_voltage_() {
   this->canopen_->read_sdo<uint16_t>(0x21, 0x6000, 1, [](void *context, const canopen::SDOReply &reply) {
     auto *self = static_cast<MyComponent *>(context);
-    if (reply.ok())
-      self->publish_voltage_(reply.as<uint16_t>());
+    if (!reply.ok()) {
+      ESP_LOGW(TAG, "Voltage read failed: result %u, abort code 0x%08" PRIX32, (unsigned) reply.result,
+               reply.abort_code);
+      return;
+    }
+    self->publish_voltage_(reply.as<uint16_t>());
   }, this);
 }
 ```
@@ -175,9 +179,9 @@ These are guarded by `USE_CANOPEN_NODE` and available in ESPHome 2026.12.0 and l
 
 ## Node monitoring and NMT master
 
-The hub monitors the nodes in the user's `heartbeat_clients` and those registered with
-`register_node(..., heartbeat_timeout=...)`. `add_on_node_event_callback()` gets their events as
-`(uint8_t node_id, NodeEvent event, NMTState state)`:
+The hub monitors the nodes in the user's `heartbeat_clients` and those registered with `register_node(...,
+heartbeat_timeout=...)`. Both are set at build time: a node can't be added to monitoring from C++.
+`add_on_node_event_callback()` gets their events as `(uint8_t node_id, NodeEvent event, NMTState state)`:
 
 - `NODE_EVENT_ONLINE`: the first heartbeat, or the first after a timeout.
 - `NODE_EVENT_OFFLINE`: no heartbeat within the timeout.
@@ -226,12 +230,13 @@ The object dictionary is available in ESPHome 2026.12.0 and later (esphome/espho
 ### OD handlers
 
 By default an SDO access reads or writes the entry's storage. To run code instead, for example to act on a written
-command or to generate a value when it is read, attach a handler with `get_od().set_object(index, handler)` before
-the hub's `setup()`, before or after adding the entry: the hub attaches the handlers when it builds the OD. An entry
-has at most one handler; a handler for an index that doesn't exist, or a second handler for one, fails the hub's setup,
-as adding an index twice does. The handler derives from `canopen::OdObject` and defines `od_read()` and/or
-`od_write()` with the signatures below; they aren't virtual, the hub calls the handler type's own functions. What a
-handler doesn't define reads or writes the entry's storage.
+command or to generate a value when it is read, attach a handler with `get_od().set_object(index, handler)` before the
+hub's `setup()`, before or after adding the entry: the hub attaches the handlers when it builds the OD. An entry has at
+most one handler; a handler for an index that doesn't exist, or a second handler for one, fails the hub's setup, as
+adding an index twice does. The hub keeps a pointer to the handler, so it must outlive the component, like the value
+storage. The handler derives from `canopen::OdObject` and defines `od_read()` and/or `od_write()` with the signatures
+below; they aren't virtual, the hub calls the handler type's own functions. What a handler doesn't define reads or
+writes the entry's storage.
 
 ```cpp
 #include <cstring>
@@ -302,8 +307,13 @@ class MyDrive : public Component, public canopen::CANopenNode {
     // heartbeat producer time of the drive: 1000 ms
     this->write_sdo<uint16_t>(0x1017, 0, 1000, [](void *context, const canopen::SDOReply &reply) {
       auto *self = canopen::CANopenNode::from_context<MyDrive>(context);
-      if (reply.ok())
-        self->send_nmt(canopen::NMTCommand::NMT_COMMAND_START);
+      if (!reply.ok()) {
+        ESP_LOGW(TAG, "Node 0x%02X: heartbeat setup failed, result %u, abort code 0x%08" PRIX32, self->get_node_id(),
+                 (unsigned) reply.result, reply.abort_code);
+        return;
+      }
+      if (!self->send_nmt(canopen::NMTCommand::NMT_COMMAND_START))
+        ESP_LOGW(TAG, "Node 0x%02X: NMT start refused", self->get_node_id());
     });
   }
 };

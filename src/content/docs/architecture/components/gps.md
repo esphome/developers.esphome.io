@@ -47,7 +47,7 @@ class MyTracker : public Component, public gps::GPSListener {
   void on_update(const gps::GPSData &data) override {
     if (!data.is_updated(gps::GPS_FIELD_LOCATION))
       return;
-    ESP_LOGD(TAG, "%.7f, %.7f", data.latitude(), data.longitude());
+    ESP_LOGD(TAG, "%.5f, %.5f", data.latitude(), data.longitude());  // a float holds about 7 digits
   }
 };
 ```

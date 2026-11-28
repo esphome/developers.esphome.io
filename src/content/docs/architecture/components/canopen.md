@@ -91,8 +91,8 @@ canbus, before most components and the default `on_boot` automations. What it bu
   `set_hardware_version()`, `set_software_version()`). Set them from code generation (statements run in `main()`,
   before any `setup()`), or from the `setup()` of a component with a higher setup priority, e.g.
   `setup_priority::HARDWARE - 0.5`. OD entries and handlers added later are logged as errors and ignored.
-- Everything else is runtime API. SDO and NMT requests made before the hub's `setup()` wait for it; a failed setup
-  rejects them.
+- Everything else is runtime API. SDO requests made before the hub's `setup()` wait for it; a failed setup rejects
+  them. NMT commands need the hub set up: `send_nmt()` returns `false` before.
 
 The hub's callbacks and its SDO callbacks run on the main loop, from the hub's `loop()` or from the canbus frame
 callback. No locking is needed.
@@ -101,9 +101,9 @@ callback. No locking is needed.
 
 The SDO client reads and writes other nodes' OD entries. It has one channel: requests run one after another, in the
 order they were made, up to 16 queued. Every request with a callback ends in exactly one call of it, a plain function
-with a `void *context`; writes may pass no callback. A request that can't be queued (queue full, invalid arguments,
-failed hub) gets its callback with `SDO_RESULT_REJECTED` before the call returns `false`. Requests to the hub's own
-node id are served from its own OD, without CAN frames.
+with a `void *context`, unless `cancel_sdo()` drops it; writes may pass no callback. A request that can't be queued
+(queue full, invalid arguments, failed hub) gets its callback with `SDO_RESULT_REJECTED` before the call returns
+`false`. Requests to the hub's own node id are served from its own OD, without CAN frames.
 
 ```cpp
 void MyComponent::read_voltage_() {
@@ -118,8 +118,8 @@ void MyComponent::read_voltage_() {
 - `read_sdo<T>(node_id, index, sub, callback, context)` and `write_sdo<T>(node_id, index, sub, value, callback,
   context)` transfer values of 1, 2 or 4 bytes. A read checks that the reply has the size of `T`.
 - `read_sdo_data()` and `write_sdo_data()` transfer buffers (strings, domains) with segmented transfer. The buffer is
-  the caller's and must stay valid until the callback, so it can't be on the stack. A read longer than `capacity` is
-  aborted.
+  the caller's and must stay valid until the transfer ends, with or without a callback, so it can't be on the stack. A
+  read longer than `capacity` is aborted.
 - `SDOReply` has `result` (`SDOResult`), `abort_code` (for `ABORT` and `TIMEOUT`), the value (`as<T>()`: sign-extended
   for signed types, bit cast for `float`) or, for a buffer read, `data` and `len` (valid only during the callback).
 - A write that ended in `TIMEOUT` or `TRANSPORT_ERROR` may still have been done on the other node.

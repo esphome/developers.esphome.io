@@ -90,14 +90,14 @@ The `max_open_files` and `max_open_dirs` options cover the user's lambdas. A com
 `request_open_handles()` from its `to_code()`, and the handles are added to the pools. A component that opens a file
 and closes it in the same call needs no reservation.
 
-In C++, `open()` returns a `File` and `open_dir()` a `Dir`. Both close when they go out of scope and can be moved.
-Check a handle with `if (file)`, and read the reason for a failure from `last_error()`. A handle stops being open
-when the media it was opened on is unmounted or changed. `fs_error_to_string()` gives
-the name of an `FsError` for a log line.
+In C++, `open()` returns a `File` and `open_dir()` a `Dir`. Both close when they go out of scope and can be moved. Check
+a handle with `if (file)`, and read the reason for a failure from `last_error()`. A writer calls `close()` and checks
+its result; the destructor only logs a failed final write. A handle stops being open when the media it was opened on is
+unmounted or changed. `fs_error_to_string()` gives the name of an `FsError` for a log line.
 
 Handles opened on earlier media fail with `FS_ERROR_CLOSED` once the media changes, so a component that keeps a file
 open opens it again when `if (!file)` is true or a call fails that way. `on_shutdown()` closes every handle still open,
-so the data written reaches the media before a restart.
+so the data written reaches the media before a restart. Calls after `on_shutdown()` return `FS_ERROR_BUSY`.
 
 Every call must come from the main loop. A call from a log callback while the filesystem mounts or formats returns
 `FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of that operation. `unmount()` returns the first error

@@ -64,7 +64,8 @@ async def to_code(config):
 - `register_node(var, config, sdo=False, nmt=False, heartbeat_timeout=None)` compiles the SDO client (`sdo=True`) and
   the NMT master (`nmt=True`) if the component uses them. With a `heartbeat_timeout` (a `TimePeriod`, validated with
   `canopen.UINT16_MS`) the hub monitors the node's heartbeat, next to the user's `heartbeat_clients`; a node in both
-  keeps the shorter timeout. The node's EMCY frames are always passed on.
+  keeps the shorter timeout. A timeout outside 1 to 65535 ms fails the build, so validate it with `UINT16_MS` to
+  report it at the option instead. The node's EMCY frames are always passed on.
 - `final_validate_canopen_node` rejects a hub without `node_id` and a `node_id` equal to the hub's own.
 
 A component that only uses the hub, without driving one node, takes `canopen_id` itself and turns on what it uses
@@ -267,8 +268,8 @@ node id, and `write_od()` / `read_od()`. The SDO server checks the entry's acces
 `write_od(index, sub, data, len)` and `read_od(index, sub, data, max_len, len)` on the hub write or read the node's
 own OD through its handler, as an SDO download or upload does, for example for commands that arrive in other frames.
 They are synchronous, check the access attribute and return an `OdResult` (`OD_RESULT_DEVICE_STATE` before the hub's
-`setup()`). A read
-returns `OD_RESULT_DATA_LONG` if the value doesn't fit in `max_len`.
+`setup()`, and for every entry when the OD is invalid: an index added twice, or a handler for a missing index or a
+second handler for one). A read returns `OD_RESULT_DATA_LONG` if the value doesn't fit in `max_len`.
 
 OD handlers, `write_od()` and `read_od()` are available in ESPHome 2026.12.0 and later (esphome/esphome#23440).
 

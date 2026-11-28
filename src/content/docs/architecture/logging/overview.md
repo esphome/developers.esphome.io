@@ -148,8 +148,9 @@ while (logger::global_logger->console_read(byte)) {
 They exist on ESP32 (UART, USB CDC and USB Serial JTAG), ESP8266, RP2040 and LibreTiny, not on nRF52 or
 the host. The port is the one chosen by the logger's `hardware_uart`, fixed at build time; the logger
 must have a non-zero `baud_rate`, so validate that in your component's `FINAL_VALIDATE_SCHEMA`.
-`logger.serial_hardware_uart()` returns the hardware UART the log is written to, or `None` when serial logging
-is off (ESPHome 2026.12.0 and later, esphome/esphome#23466):
+`logger.serial_hardware_uart()` returns the hardware UART the log is written to, or `None` when there is no logger,
+serial logging is off or the platform has no `hardware_uart`, such as host (ESPHome 2026.12.0 and later,
+esphome/esphome#23466):
 
 ```python
 from esphome.components import logger
@@ -161,7 +162,7 @@ DEPENDENCIES = ["logger"]
 
 def _validate_logger(config: ConfigType) -> None:
     if logger.serial_hardware_uart() is None:
-        raise cv.Invalid("my_component requires the logger baud_rate to be not 0")
+        raise cv.Invalid("my_component needs the logger to write to a serial port")
 
 
 FINAL_VALIDATE_SCHEMA = _validate_logger

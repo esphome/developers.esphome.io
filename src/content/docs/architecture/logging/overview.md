@@ -174,7 +174,9 @@ if logger.serial_hardware_uart() == logger.UART1:
     raise cv.Invalid("my_component needs UART1, which the logger uses")
 ```
 
-Do not read the logger's keys from `fv.full_config` yourself; the helper follows the logger's defaults and any
+`logger.configured_hardware_uart()` returns `hardware_uart` even when serial logging is off, for a check that
+does not depend on the baud rate: on ESP32 a `USB_CDC` console takes the USB peripheral whatever the baud rate.
+Do not read the logger's keys from `fv.full_config` yourself; the helpers follow the logger's defaults and any
 change to its options.
 
 Log lines keep going to the same port, so the protocol on the other end must skip text it does not expect.

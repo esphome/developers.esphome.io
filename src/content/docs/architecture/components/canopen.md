@@ -159,8 +159,8 @@ frame isn't queued or retried.
 `add_on_emcy_callback()` every EMCY frame as `(uint8_t node_id, const Emergency &emergency)`, from any node. They see
 received frames only: the hub's own heartbeat and EMCY are not reported, while those of other hubs on the same canbus
 are. They are compiled with `USE_CANOPEN_HEARTBEAT` / `USE_CANOPEN_EMCY`, which the user's `on_heartbeat` / `on_emcy`
-triggers and `register_node()` (EMCY only) define. A component that needs them otherwise defines them with `cg.add_define()`.
-`decode_heartbeat()` and `decode_emcy()` decode these frames from a frame listener.
+triggers and `register_node()` (EMCY only) define. A component that needs them otherwise defines them with
+`cg.add_define()`. `decode_heartbeat()` and `decode_emcy()` decode these frames from a frame listener.
 
 These are available in ESPHome 2026.12.0 and later (esphome/esphome#23266).
 

@@ -74,23 +74,25 @@ from `to_code`:
 - `canopen.enable_sdo_client()`: the SDO client (`read_sdo()`, `write_sdo()`, ...). It fails if a hub has
   `sdo_client: false`.
 - `canopen.enable_nmt_master()`: the NMT master (`send_nmt()`).
+- `canopen.enable_pdo(storage=False)`: the node's own PDOs (see [PDOs](#pdos)). It fails if no hub has a `node_id`.
 
 `canopen.require_node_id(hub_id, what)` checks from a `FINAL_VALIDATE_SCHEMA` that the hub is a node, for components
 that need its OD; it returns the hub's config.
 
 `CANOPEN_NODE_SCHEMA`, `register_node()`, `final_validate_canopen_node` and `require_node_id()` are available in
-ESPHome 2026.12.0 and later (esphome/esphome#23440); `enable_sdo_client()` (esphome/esphome#23299) and
-`enable_nmt_master()` (esphome/esphome#23327) in the same release.
+ESPHome 2026.12.0 and later (esphome/esphome#23440); `enable_sdo_client()` (esphome/esphome#23299),
+`enable_nmt_master()` (esphome/esphome#23327) and `enable_pdo()` (esphome/esphome#23460) in the same release.
 
 ## Setup order
 
 The hub's `setup()` builds the OD and initialises CANopenNode. It runs at `setup_priority::HARDWARE - 1`: after the
 canbus, before most components and the default `on_boot` automations. What it builds from must be in place before:
 
-- OD entries and handlers (`get_od()`), identity (`set_identity()`) and device information (`set_device_name()`,
-  `set_hardware_version()`, `set_software_version()`). Set them from code generation (statements run in `main()`,
-  before any `setup()`), or from the `setup()` of a component with a higher setup priority, e.g.
-  `setup_priority::HARDWARE - 0.5`. OD entries and handlers added later are logged as errors and ignored.
+- OD entries and handlers (`get_od()`), PDOs (`configure_tpdo()`, `configure_rpdo()`), identity (`set_identity()`)
+  and device information (`set_device_name()`, `set_hardware_version()`, `set_software_version()`). Set them from
+  code generation (statements run in `main()`, before any `setup()`), or from the `setup()` of a component with a
+  higher setup priority, e.g. `setup_priority::HARDWARE - 0.5`. OD entries, handlers and PDOs added later are logged
+  as errors and ignored.
 - Everything else is runtime API. SDO requests made before the hub's `setup()` wait for it; a failed setup rejects
   them. NMT commands need the hub set up: `send_nmt()` returns `false` before.
 
@@ -265,7 +267,8 @@ od.set_object(0x2000, &this->setpoint_handler_);
 ```
 
 The handler gets every access to the entry: SDO uploads and downloads from other nodes, requests to the hub's own
-node id, and `write_od()` / `read_od()`. The SDO server checks the entry's access attribute before calling it.
+node id, `write_od()` / `read_od()`, and the node's PDOs that map it, which call it differently (see [PDOs](#pdos)).
+The SDO server checks the entry's access attribute before calling it.
 
 - `OdStream` describes the access: `index()`, `sub()`, `offset()` (bytes already transferred), `size()` (the entry's
   length) and `data()` (the entry's storage, `nullptr` if it has none). `read_original()` and `write_original()` do
@@ -336,3 +339,111 @@ class MyDrive : public Component, public canopen::CANopenNode {
   with other base classes, such as `Component`, the `CANopenNode` subobject isn't at the component's address.
 
 `CANopenNode` is available in ESPHome 2026.12.0 and later (esphome/esphome#23440).
+
+## PDOs
+
+A hub with `node_id` can have its own PDOs: TPDOs send OD entries in one CAN frame without an SDO request, RPDOs write
+the data of a received frame into OD entries. A component turns them on with `canopen.enable_pdo()` and configures
+them before the hub's `setup()` (see [Setup order](#setup-order)):
+
+```cpp
+#include "esphome/components/canopen/canopen.h"
+#include "esphome/core/log.h"
+
+ESPHOME_LOG_TAG(TAG, "my_component");
+
+// members: uint16_t state_; uint8_t command_; canopen::OdObject state_handler_; Command command_handler_
+// (an OdObject subclass with an od_write() that stores and acts on the command, as in OD handlers)
+
+// from code generation, or a setup() that runs before the hub's setup()
+void MyComponent::add_od_entries() {
+  auto &od = this->canopen_->get_od();
+  od.add_var(0x2000, canopen::OD_READ | canopen::OD_TPDO, &this->state_, sizeof(this->state_));
+  // a handler that only does the default access: request_tpdo(0x2000, 0) needs one
+  od.set_object(0x2000, &this->state_handler_);
+  od.add_var(0x2001, canopen::OD_READ_WRITE | canopen::OD_RPDO, &this->command_, sizeof(this->command_));
+  od.set_object(0x2001, &this->command_handler_);
+  // TPDO 0 on 0x1A0: 0x2000 (16 bits), also every 1000 ms; RPDO 0 on 0x220: 0x2001 (8 bits)
+  if (!this->canopen_->configure_tpdo(0, 0x1A0, {{0x2000, 0, 16}}, 1000) ||
+      !this->canopen_->configure_rpdo(0, 0x220, {{0x2001, 0, 8}}))
+    this->mark_failed();  // the hub logged why
+}
+
+void MyComponent::publish_state_(uint16_t state) {
+  this->state_ = state;
+  // send the TPDO that maps it
+  if (!this->canopen_->request_tpdo(0x2000, 0))
+    ESP_LOGW(TAG, "State TPDO request refused");  // no TPDOs, or before the hub's setup()
+}
+```
+
+- `configure_tpdo(n, cob_id, mappings, event_timer_ms = 0, inhibit_time_100us = 0, transmission_type = 254)` and
+  `configure_rpdo(n, cob_id, mappings, event_timer_ms = 0, transmission_type = 254)` configure PDO `n` (0 to 31). The
+  hub creates the communication and mapping records for PDO 0 to the highest configured one: `0x1400` / `0x1600` for
+  RPDOs, `0x1800` / `0x1A00` for TPDOs. PDOs below that which aren't configured exist but are disabled, and so is a PDO
+  configured without mappings, for a host to map later.
+- The COB-ID is the full 11-bit CAN ID, used as given: the node id isn't added, so pick IDs that don't collide with
+  other nodes' PDOs. IDs that CiA 301 reserves (`0x000`-`0x07F`, `0x101`-`0x180`, `0x581`-`0x5FF`,
+  `0x601`-`0x67F`, `0x6E0`-`0x6FF`, `0x701`-`0x7FF`) are rejected.
+- A mapping is `{index, sub, bits}`: up to 8 entries per PDO, whole bytes only, at most 64 bits in total, each at most
+  the entry's size. Mapped entries need `OD_TPDO` (in a TPDO) or `OD_RPDO` (in an RPDO) in their attributes, next to
+  the SDO access. A mapping CANopenNode can't use (a missing entry, one without the PDO attribute) leaves the PDO
+  invalid and the node sends an EMCY.
+- Only event-driven transmission types: 254 and 255 (both the same here); SYNC isn't supported. A TPDO goes out on
+  `request_tpdo()` and, with an `event_timer_ms`, periodically; `inhibit_time_100us` is the minimum time between two
+  frames. An RPDO's `event_timer_ms` is a receive timeout: the node sends an EMCY when no frame arrives within it.
+- `configure_*pdo()` returns `false` (logged) for an invalid configuration, after the hub's `setup()`, and on a hub
+  without `node_id`.
+
+PDOs run only in `OPERATIONAL`. On entering it, every enabled TPDO is sent once; frames still queued when the node
+leaves it are dropped, and received RPDOs are ignored outside it.
+
+A TPDO reads its entries and an RPDO writes them through the entries' handlers, if they have one (see
+[OD handlers](#od-handlers)), otherwise from and to their storage. PDO accesses differ from SDO ones:
+
+- The handler is called once per mapped entry, with `offset()` 0 and the entry's whole size as `count` (an entry
+  mapped into an RPDO with fewer bits than its size gets the received bytes followed by zeros).
+  `OD_RESULT_PARTIAL` isn't continued, so map only fixed-size entries whose handler finishes in one call.
+- CANopenNode ignores the handler's result: a failed TPDO read still sends the frame, with whatever is in the buffer,
+  and a refused RPDO write is neither answered nor reported. A handler that rejects a value has to report it itself
+  (a log, a status entry).
+- The SDO access attribute isn't checked; `OD_TPDO` / `OD_RPDO` decides whether the entry can be mapped at all.
+
+An RPDO frame shorter than its mapping isn't written, and the node sends an EMCY.
+
+`request_tpdo(n)` sends TPDO `n` at the next processing. `request_tpdo(index, sub)` sends the TPDO that maps the
+entry; it needs an entry with a handler (CANopenNode keeps the request flags there) and `sub` below 32. It returns
+`true` when the request flag is set, which sends a frame only if a TPDO maps the entry, and `false` without TPDOs,
+before the hub's `setup()` or for an entry without a handler. There is one flag per sub-entry: if several TPDOs map
+it, only the first one is sent. Requests made while the node isn't `OPERATIONAL` send nothing, but entering it sends
+every TPDO anyway.
+
+### Changing PDOs at runtime
+
+The communication and mapping records can be changed over SDO, by a host or another node, and the change applies at
+once, without a reboot. CANopenNode follows the order CiA 301 requires and refuses writes in another order (SDO
+abort):
+
+1. Disable the PDO: set bit 31 of its COB-ID (sub 1 of `0x1400 + n` / `0x1800 + n`). The COB-ID of an enabled PDO
+   can't be changed, nor a TPDO's inhibit time (sub 3).
+2. Write 0 to sub 0 of the mapping record (`0x1600 + n` / `0x1A00 + n`).
+3. Write the mapping entries, subs 1 to 8, as `index << 16 | sub << 8 | bits`.
+4. Write their number to sub 0; CANopenNode checks the mappings here.
+5. Enable the PDO: the COB-ID without bit 31. A PDO without mappings can't be enabled.
+
+The transmission type (sub 2) and the event timer (sub 5) can be changed at any time. To change several PDOs
+together, the usual way is to put the node into `PRE_OPERATIONAL` first (`send_nmt()` from the host), where no PDOs
+run, and back into `OPERATIONAL` afterwards, which sends every TPDO once; this isn't required.
+
+Changes made over SDO are lost at a reboot unless the node stores them. With `canopen.enable_pdo(storage=True)` the hub
+adds `0x1010` (store parameters) and `0x1011` (restore default parameters), sub 1 (all) and sub 2 (communication
+parameters), both meaning the PDO records here. Writing `"save"` (`0x65766173`) to `0x1010` stores the current PDO
+parameters in the preferences, written to flash at once (a failed save aborts the SDO write); they replace the
+configured ones at the next boot. Writing `"load"` (`0x64616F6C`) to
+`0x1011` returns to the configured parameters from the next boot on. Stored parameters belong to the configured
+defaults and to the hub: a firmware that configures other PDOs, or a hub whose `id` changed, ignores them and starts
+from its configuration. Storage is optional because it costs flash and preferences; one component asking for it
+compiles it for every hub.
+
+PDOs are guarded by `USE_CANOPEN_PDO`, the storage by `USE_CANOPEN_PDO_STORAGE`. They are available in ESPHome
+2026.12.0 and later (esphome/esphome#23460).

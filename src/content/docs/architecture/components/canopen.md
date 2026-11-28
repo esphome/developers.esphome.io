@@ -180,9 +180,8 @@ These are guarded by `USE_CANOPEN_NODE` and available in ESPHome 2026.12.0 and l
 ## Node monitoring and NMT master
 
 The hub monitors the nodes in the user's `heartbeat_clients` and those registered with
-`register_node(..., heartbeat_timeout=...)`. The storage for monitored nodes is sized at build time, one slot per node
-registered from code generation, so register a node there; `monitor_node()` from C++ (before the hub's `setup()`)
-only fits the slots the build reserved. `add_on_node_event_callback()` gets their events as
+`register_node(..., heartbeat_timeout=...)`. Register a monitored node from code generation that way: it compiles
+node monitoring and sizes its storage. `add_on_node_event_callback()` gets their events as
 `(uint8_t node_id, NodeEvent event, NMTState state)`:
 
 - `NODE_EVENT_ONLINE`: the first heartbeat, or the first after a timeout.

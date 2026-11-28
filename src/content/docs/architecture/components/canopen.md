@@ -74,7 +74,8 @@ from `to_code`:
 - `canopen.enable_sdo_client()`: the SDO client (`read_sdo()`, `write_sdo()`, ...). It fails if a hub has
   `sdo_client: false`.
 - `canopen.enable_nmt_master()`: the NMT master (`send_nmt()`).
-- `canopen.enable_pdo(storage=False)`: the node's own PDOs (see [PDOs](#pdos)). It fails if no hub has a `node_id`.
+- `canopen.enable_pdo(storage=False)`: the node's own PDOs (see [PDOs](#pdos)). A component that uses them checks its
+  hub with `require_node_id()`.
 
 `canopen.require_node_id(hub_id, what)` checks from a `FINAL_VALIDATE_SCHEMA` that the hub is a node, for components
 that need its OD; it returns the hub's config.
@@ -210,7 +211,8 @@ These are available in ESPHome 2026.12.0 and later (esphome/esphome#23327).
 twice fails the hub's setup. The value storage is the component's and must outlive it.
 
 - `add_var(index, attr, data, len)`: one value.
-- `add_array(index, attr, count, data, elem_len, n)`: sub-index 0 is `*count` (read only), sub-indexes 1 to `n` are the
+- `add_array(index, attr, count, data, elem_len, n, count_attr = OD_READ)`: sub-index 0 is `*count` (read only unless
+  `count_attr` says otherwise), sub-indexes 1 to `n` are the
   elements of `elem_len` bytes at `data`.
 - `add_record(index, {{sub, attr, data, len}, ...})`: a record; sub-index 0 (the highest sub-index, `uint8_t`) is
   listed like the others.
@@ -389,7 +391,7 @@ void MyComponent::publish_state_(uint16_t state) {
   the entry's size. Mapped entries need `OD_TPDO` (in a TPDO) or `OD_RPDO` (in an RPDO) in their attributes, next to
   the SDO access. A mapping that doesn't match the OD (a missing entry, one without the PDO attribute, or mapped longer
   than the entry) isn't a setup error: CANopenNode disables that PDO and sends an EMCY, and the hub logs the PDO and
-  the entries at fault. Configuring a PDO again replaces its whole configuration.
+  its mapping record. Configuring a PDO again replaces its whole configuration.
 - Only event-driven transmission types: 254 and 255 (both the same here); SYNC isn't supported. A TPDO goes out on
   `request_tpdo()` and, with an `event_timer_ms`, periodically; `inhibit_time_100us` is the minimum time between two
   frames. An RPDO's `event_timer_ms` is a receive timeout: the node sends an EMCY when no frame arrives within it.

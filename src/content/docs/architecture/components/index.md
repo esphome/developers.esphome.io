@@ -445,6 +445,13 @@ FINAL_VALIDATE_SCHEMA = fv.unique_platform_key(
 
 These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#21462).
 
+A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
+`CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
+when they change. Examples are `logger.serial_hardware_uart()`, `network.configured_interfaces()` and
+`debug_scheduler_enabled()` from `esphome.core.config`. When none fits, add one to the component that owns the
+setting. A resource is registered with the component that owns it: on the ESP8266, `use_timer1()` from
+`esphome.components.esp8266.const` rejects a second user of hardware timer 1.
+
 ### Platform components
 
 Some components are **platform components**: instead of a single configuration block, the top-level YAML key holds a

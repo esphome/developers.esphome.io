@@ -100,10 +100,10 @@ callback. No locking is needed.
 ## SDO client
 
 The SDO client reads and writes other nodes' OD entries. It has one channel: requests run one after another, in the
-order they were made, up to 16 queued. Every request ends in exactly one call of its callback, a plain function with
-a `void *context`. A request that can't be queued (queue full, invalid arguments, failed hub) gets its callback with
-`SDO_RESULT_REJECTED` before the call returns `false`. Requests to the hub's own node id are served from its own OD,
-without CAN frames.
+order they were made, up to 16 queued. Every request with a callback ends in exactly one call of it, a plain function
+with a `void *context`; writes may pass no callback. A request that can't be queued (queue full, invalid arguments,
+failed hub) gets its callback with `SDO_RESULT_REJECTED` before the call returns `false`. Requests to the hub's own
+node id are served from its own OD, without CAN frames.
 
 ```cpp
 void MyComponent::read_voltage_() {
@@ -152,7 +152,9 @@ ID above `0x7FF`, more than 8 bytes, or if the canbus refuses it (for example wh
 frame isn't queued or retried.
 
 `add_on_heartbeat_callback()` gets every heartbeat frame on the bus as `(uint8_t node_id, NMTState state)`, and
-`add_on_emcy_callback()` every EMCY frame as `(uint8_t node_id, const Emergency &emergency)`, from any node. They are
+`add_on_emcy_callback()` every EMCY frame as `(uint8_t node_id, const Emergency &emergency)`, from any node. They see
+received frames only: the hub's own heartbeat and EMCY are not reported, while those of other hubs on the same canbus
+are. They are
 compiled with `USE_CANOPEN_HEARTBEAT` / `USE_CANOPEN_EMCY`, which the user's `on_heartbeat` / `on_emcy` triggers and
 `register_node()` (EMCY only) define. A component that needs them otherwise defines them with `cg.add_define()`.
 `decode_heartbeat()` and `decode_emcy()` decode these frames from a frame listener.
@@ -211,7 +213,7 @@ twice fails the hub's setup. The value storage is the component's and must outli
 `attr` is `canopen::OD_READ`, `OD_WRITE` or `OD_READ_WRITE`, the access the SDO server allows.
 
 ```cpp
-// from code generation, or a setup() that runs before the hub's
+// from code generation, or a setup() that runs before the hub's setup()
 void MyComponent::add_od_entries() {
   auto &od = this->canopen_->get_od();
   od.add_var(0x2000, canopen::OD_READ_WRITE, &this->setpoint_, sizeof(this->setpoint_));
@@ -232,6 +234,8 @@ as adding an index twice does. The handler derives from `canopen::OdObject` and 
 handler doesn't define reads or writes the entry's storage.
 
 ```cpp
+#include <cstring>
+
 #include "esphome/components/canopen/canopen.h"
 
 class Setpoint : public canopen::OdObject {
@@ -244,7 +248,8 @@ class Setpoint : public canopen::OdObject {
     if (value > 1000)
       return canopen::OdResult::OD_RESULT_VALUE_HIGH;
     auto ret = stream.write_original(buf, count, done);  // store it, then act on it
-    this->apply_(value);
+    if (ret == canopen::OdResult::OD_RESULT_OK)
+      this->apply_(value);
     return ret;
   }
 };

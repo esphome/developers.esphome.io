@@ -387,8 +387,9 @@ void MyComponent::publish_state_(uint16_t state) {
   `0x601`-`0x67F`, `0x6E0`-`0x6FF`, `0x701`-`0x7FF`) are rejected.
 - A mapping is `{index, sub, bits}`: up to 8 entries per PDO, whole bytes only, at most 64 bits in total, each at most
   the entry's size. Mapped entries need `OD_TPDO` (in a TPDO) or `OD_RPDO` (in an RPDO) in their attributes, next to
-  the SDO access. A mapping CANopenNode can't use (a missing entry, one without the PDO attribute) leaves the PDO
-  invalid and the node sends an EMCY.
+  the SDO access. A mapping that doesn't match the OD (a missing entry, one without the PDO attribute, or mapped longer
+  than the entry) isn't a setup error: CANopenNode disables that PDO and sends an EMCY, and the hub logs the PDO and
+  the entries at fault. Configuring a PDO again replaces its whole configuration.
 - Only event-driven transmission types: 254 and 255 (both the same here); SYNC isn't supported. A TPDO goes out on
   `request_tpdo()` and, with an `event_timer_ms`, periodically; `inhibit_time_100us` is the minimum time between two
   frames. An RPDO's `event_timer_ms` is a receive timeout: the node sends an EMCY when no frame arrives within it.
@@ -411,12 +412,13 @@ A TPDO reads its entries and an RPDO writes them through the entries' handlers, 
 
 An RPDO frame shorter than its mapping isn't written, and the node sends an EMCY.
 
-`request_tpdo(n)` sends TPDO `n` at the next processing. `request_tpdo(index, sub)` sends the TPDO that maps the
-entry; it needs an entry with a handler (CANopenNode keeps the request flags there) and `sub` below 32. It returns
-`true` when the request flag is set, which sends a frame only if a TPDO maps the entry, and `false` without TPDOs,
-before the hub's `setup()` or for an entry without a handler. There is one flag per sub-entry: if several TPDOs map
-it, only the first one is sent. Requests made while the node isn't `OPERATIONAL` send nothing, but entering it sends
-every TPDO anyway.
+`request_tpdo(n)` sends TPDO `n` at the next processing. It returns `false` before the hub's `setup()` or for a TPDO
+number past the configured ones; a disabled TPDO takes the request and sends nothing. `request_tpdo(index, sub)` sends
+the TPDO that maps the entry; it needs an entry with a handler (CANopenNode keeps the request flags there) and `sub`
+below 32. It returns `true` when the request flag is set, which sends a frame only if a TPDO maps the entry, and `false`
+without TPDOs, before the hub's `setup()` or for an entry without a handler. There is one flag per sub-entry: if several
+TPDOs map it, only the first one is sent. Requests made while the node isn't `OPERATIONAL` send nothing, but entering it
+sends every TPDO anyway.
 
 ### Changing PDOs at runtime
 

@@ -54,9 +54,9 @@ class MyTracker : public Component, public gps::GPSListener {
 
 `get_data()` returns the same `GPSData` at any time, from the listener or from the `gps::GPS` object.
 
-Values are stored as integers scaled by a power of ten: a name ending in `eN` is the value times 10^N. The scaled
-integers keep the full precision of the receiver; methods such as `latitude()`, `altitude()` and `speed_kmh()` convert
-them to `float`. `speed_e3` is in knots. Date and time are UTC.
+Values are stored as integers scaled by a power of ten: a name ending in `eN` is the value times 10^N, and digits the
+receiver sends past N decimals are dropped. Methods such as `latitude()`, `altitude()` and `speed_kmh()` convert them
+to `float`. `speed_e3` is in knots. Date and time are UTC.
 
 | Bit                          | Fields                                            | From         |
 | ---------------------------- | ------------------------------------------------- | ------------ |

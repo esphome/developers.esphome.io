@@ -102,6 +102,7 @@ export default defineConfig({
                 "architecture/components/canopen",
                 "architecture/components/sendspin",
                 "architecture/components/runtime_image",
+                "architecture/components/tflite_invoke_lock",
                 "architecture/components/deep_sleep",
                 "architecture/components/sx126x",
                 "architecture/components/sx127x",

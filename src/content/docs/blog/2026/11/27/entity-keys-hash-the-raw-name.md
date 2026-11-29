@@ -23,7 +23,7 @@ This was first merged for 2026.8.0 and held back because Home Assistant tracked 
 - `EntityBase::get_entity_key()` is new and returns the key API clients see.
 - `EntityBase::get_object_id_hash()` is deprecated. It keeps returning the old sanitized object_id hash, which is no longer the API key.
 - `make_entity_preference<T>()` uses the new key on ESP32, LibreTiny, host and Zephyr, and moves data stored under the old key the first time it runs. ESP8266 and RP2040 keep the old key.
-- Configs without MQTT or prometheus accept names that only collided after sanitizing. MQTT and prometheus still build topics and labels from the object_id, so configs that use them still reject such names.
+- Configs without MQTT or prometheus accept names that only collided after sanitizing. Prometheus builds its metric labels from the object_id, so it still rejects such names on the same device. MQTT rejects them only when at least two of them still use a topic built from the object_id: the default state or command topic, the sub-topics some platforms always add, or the discovery topic. An empty `topic_prefix`, custom `state_topic` and `command_topic`, or `discovery: false` avoid those topics.
 
 ## Who This Affects
 

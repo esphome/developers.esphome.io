@@ -78,7 +78,7 @@ from `to_code`:
   firmware images. `block_size` (1 to 127) is the number of segments per block the node announces for downloads; the
   client sends a block back to back, so it must fit the CAN receive path. Block transfer and its block size are build
   options of the stack, the same for every node of the firmware: a hub's `sdo_block_size` option wins, otherwise the
-  first call sets the size. Without block transfer the server is segmented only.
+  first call sets the size. Without block transfer the server uses expedited and segmented transfers only.
 - `canopen.request_pdos(hub_id, rpdos=0, tpdos=0, storage=False)`: the node's own PDOs (see [PDOs](#pdos)), PDO numbers
   0 to `rpdos` - 1 and 0 to `tpdos` - 1 on that hub (the largest request wins); the RPDO or TPDO code is only built when
   some hub reserves that kind. A component that uses them checks its hub with `require_node_id()`.

@@ -212,13 +212,13 @@ twice fails the hub's setup. The value storage is the component's and must outli
 
 - `add_var(index, attr, data, len)`: one value.
 - `add_array(index, attr, count, data, elem_len, n, count_attr = OD_READ)`: sub-index 0 is `*count` (read only unless
-  `count_attr` says otherwise), sub-indexes 1 to `n` are the
-  elements of `elem_len` bytes at `data`.
+  `count_attr` says otherwise), sub-indexes 1 to `n` are the elements of `elem_len` bytes at `data`.
 - `add_record(index, {{sub, attr, data, len}, ...})`: a record; sub-index 0 (the highest sub-index, `uint8_t`) is
   listed like the others.
 - `add_string(index, str)`: a read-only string.
 
-`attr` is `canopen::OD_READ`, `OD_WRITE` or `OD_READ_WRITE`, the access the SDO server allows.
+`attr` is `canopen::OD_READ`, `OD_WRITE` or `OD_READ_WRITE`, the access the SDO server allows, plus `OD_TPDO` and
+`OD_RPDO` for an entry that PDOs may map (see [PDOs](#pdos)).
 
 ```cpp
 // from code generation, or a setup() that runs before the hub's setup()

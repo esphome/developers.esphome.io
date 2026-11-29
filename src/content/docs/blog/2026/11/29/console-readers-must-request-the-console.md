@@ -52,7 +52,7 @@ On ESP8266 these reads now return nothing. On ESP32 with USB Serial/JTAG, typing
 
 ## Migration Guide
 
-Call `request_console()` from the component's `to_code` with the most bytes the host can send before the component reads them:
+Call `request_console(rx_buffer_size)` from the component's `to_code` with the most bytes the host can send before the component reads them:
 
 ```python
 from esphome.components.logger import request_console
@@ -94,7 +94,7 @@ async def to_code(config):
 
 ## Timeline
 
-- **ESPHome 2026.12.0 (December 2026):** the logger's port receives with a minimal buffer, or not at all on ESP8266, unless a component calls `logger.request_console()`
+- **ESPHome 2026.12.0 (December 2026):** the logger's port receives with a minimal buffer, or not at all on ESP8266, unless a component calls `logger.request_console(rx_buffer_size)`
 
 ## Questions?
 

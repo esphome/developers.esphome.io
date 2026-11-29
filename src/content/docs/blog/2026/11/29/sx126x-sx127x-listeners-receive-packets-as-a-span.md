@@ -30,7 +30,7 @@ bytes of flash.
    keeps working: the default span method copies the packet into a vector and calls it, and logs one warning the
    first time it does. GCC and clang do not warn at compile time about overriding a deprecated virtual, so look for
    that log line.
-1. `packet_interface::RadioLink::receive_()` takes a `std::span<const uint8_t>`. There is no deprecation path for it.
+1. `packet_interface::RadioLinkBase::receive_()` takes a `std::span<const uint8_t>`. There is no deprecation path for it.
    A `RadioLink` subclass that still overrides the vector `on_packet()` no longer builds ("overriding final
    function"), since the radios only call the span form; override the span form instead. Calling `on_packet()` on a
    link with a vector still works.

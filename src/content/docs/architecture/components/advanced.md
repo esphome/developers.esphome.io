@@ -553,14 +553,13 @@ if (!this->status_comm_result(this->pref_.sync(), LOG_STR("Counter save failed")
   return;  // not on flash yet; keep the old state and retry later
 ```
 
-`sync()` writes only this preference and leaves every other queued value for the periodic save. It returns `true`
-once the value is stored. Each call is a flash write, so use it for rare saves, not for values that change often. Do
-not call `global_preferences->sync()` for this: it writes every component's queued values.
+`sync()` returns `true` once the value is stored. On ESP32 and Zephyr (nRF52) it writes only this preference and
+leaves every other queued value for the periodic save; do not call `global_preferences->sync()` for this, which writes
+every component's queued values. ESP8266, RP2040, LibreTiny and host keep all preferences in one flash block or file,
+so there `sync()` writes all queued values, as the global sync does. It works on every platform, so no `#ifdef` is
+needed. Each call is a flash write, so use it for rare saves, not for values that change often.
 
-It returns `false` for an RTC preference, since RTC memory does not survive a power loss. It exists only on platforms
-that can write one preference on its own: ESP32, Zephyr (nRF52) and host. On ESP8266, RP2040 and LibreTiny all
-preferences share one flash block, and calling it is a compile error, so guard the call with the platform's `#ifdef`
-or limit the component to the platforms above.
+It returns `false` for an RTC preference, since RTC memory does not survive a power loss.
 
 ## See Also
 

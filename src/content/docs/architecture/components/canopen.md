@@ -447,8 +447,8 @@ parameters in the preferences, written to flash at once (a failed save aborts th
 configured ones at the next boot. Writing `"load"` (`0x64616F6C`) to
 `0x1011` returns to the configured parameters from the next boot on. Stored parameters belong to the configured
 defaults and to the hub: a firmware that configures other PDOs, or a hub whose `id` changed, ignores them without a
-log line and starts from its configuration. Storage is optional because it costs flash and preferences; one component asking for it
-compiles it for every hub.
+log line and starts from its configuration. Storage is optional because it costs flash and preferences; one component
+asking for it compiles it for every hub.
 
 PDOs are guarded by `USE_CANOPEN_PDO`, the storage by `USE_CANOPEN_PDO_STORAGE`. They are available in ESPHome
 2026.12.0 and later (esphome/esphome#23460).

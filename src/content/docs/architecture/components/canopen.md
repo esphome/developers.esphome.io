@@ -76,9 +76,9 @@ from `to_code`:
 - `canopen.enable_nmt_master()`: the NMT master (`send_nmt()`).
 - `canopen.enable_sdo_block(block_size)`: SDO block transfer in the server, for large uploads and downloads such as
   firmware images. `block_size` (1 to 127) is the number of segments per block the node announces for downloads; the
-  client sends a block back to back, so it must fit the CAN receive path. A hub's `sdo_block_size` option wins over the
-  component's value. These are build options of the stack, the same for every node of the firmware. Without block
-  transfer the server is segmented only.
+  client sends a block back to back, so it must fit the CAN receive path. Block transfer and its block size are build
+  options of the stack, the same for every node of the firmware: a hub's `sdo_block_size` option wins, otherwise the
+  first call sets the size. Without block transfer the server is segmented only.
 - `canopen.request_pdos(hub_id, rpdos=0, tpdos=0, storage=False)`: the node's own PDOs (see [PDOs](#pdos)), PDO numbers
   0 to `rpdos` - 1 and 0 to `tpdos` - 1 on that hub (the largest request wins); the RPDO or TPDO code is only built when
   some hub reserves that kind. A component that uses them checks its hub with `require_node_id()`.
@@ -293,7 +293,7 @@ The SDO server checks the entry's access attribute before calling it.
 - `OdStream` describes the access: `index()`, `sub()`, `offset()` (bytes already transferred), `size()` (the entry's
   length) and `data()` (the entry's storage, `nullptr` if it has none). `read_original()` and `write_original()` do
   the default access.
-- Large data comes in chunks: of up to 32 bytes in a segmented transfer, up to about 900 bytes with block transfer
+- Large data comes in chunks of up to 32 bytes in a segmented transfer, or up to about 900 bytes with block transfer
   (`enable_sdo_block()`). A handler that returns `OD_RESULT_PARTIAL` is called again for the next chunk and
   advances `set_offset()` itself. For an entry without a fixed size (a domain), `size()` is 0 during a download until
   the last chunk; a read handler sets the size of the upload with `set_size()` on its first call (`offset() == 0`).

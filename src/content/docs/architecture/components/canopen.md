@@ -234,7 +234,7 @@ twice fails the hub's setup, and so does adding more than the component declared
 `OD_RPDO` for an entry that PDOs may map (see [PDOs](#pdos)).
 
 ```cpp
-// from code generation, or a setup() that runs before the hub's setup()
+// from code generation, or a setup() that runs before the hub's setup(); needs canopen.request_od(hub_id, vars=2)
 void MyComponent::add_od_entries() {
   auto &od = this->canopen_->get_od();
   od.add_var(0x2000, canopen::OD_READ_WRITE, &this->setpoint_, sizeof(this->setpoint_));
@@ -276,7 +276,7 @@ class Setpoint : public canopen::OdObject {
   }
 };
 
-// with the entry, before the hub's setup()
+// with the entry, before the hub's setup(); needs canopen.request_od(hub_id, vars=1, handlers=1)
 od.add_var(0x2000, canopen::OD_READ_WRITE, &this->setpoint_value_, sizeof(uint16_t));
 od.set_object(0x2000, &this->setpoint_handler_);
 ```
@@ -359,7 +359,8 @@ class MyDrive : public Component, public canopen::CANopenNode {
 
 A hub with `node_id` can have its own PDOs: TPDOs send OD entries in one CAN frame without an SDO request, RPDOs write
 the data of a received frame into OD entries. A component reserves them with `canopen.request_pdos(hub_id, rpdos=1,
-tpdos=1)` (see [Python](#python)) and configures them before the hub's `setup()` (see [Setup order](#setup-order)):
+tpdos=1)`, declares the entries they map with `canopen.request_od(hub_id, vars=2, handlers=2)` (see [Python](#python))
+and configures them before the hub's `setup()` (see [Setup order](#setup-order)):
 
 ```cpp
 #include "esphome/components/canopen/canopen.h"

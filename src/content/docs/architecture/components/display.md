@@ -272,7 +272,32 @@ For everything else, the component implements the usual set of methods
 
 A component can draw an image directly on the panel and another component can
 take a screenshot of the result, including any controls drawn by LVGL. Run
-both operations from the main loop.
+both operations from the main loop. Calls from an interrupt or another task
+are rejected. Capture also returns `false` during an unfinished display update
+or a reentrant operation, leaving the caller's previous image unchanged.
+
+A consumer requests the accelerator during code generation, after validating
+that its selected display supports it. This is a component developer API;
+users do not need another display option.
+
+```python
+from esphome.components import mipi_dsi
+import esphome.config_validation as cv
+from esphome.const import CONF_DISPLAY_ID
+
+# In final validation, after IDs have been resolved:
+if config[CONF_DISPLAY_ID] not in mipi_dsi.get_data().rgb565_transform_ids:
+    raise cv.Invalid("This component requires a little-endian RGB565 MIPI display")
+
+# In the consumer's async to_code():
+await mipi_dsi.request_rgb565_transform(config[CONF_DISPLAY_ID])
+```
+
+The request compiles in the transform API and enables the selected display
+instance before setup. Other instances do not register an accelerator. Without
+a request, the PPA include, transform method and client state are excluded from
+the build. Shared C++ code must guard calls with
+`USE_MIPI_DSI_RGB565_OWNED_TRANSFORM`.
 
 After setup, check `supports_rgb565_transform()` before drawing. The driver can
 scale RGB565, RGB888, ARGB8888, packed YUV420, or YUV444 input on a little-endian
@@ -288,9 +313,10 @@ the interface, a component positioning an image over a widget must convert
 the rectangle and orient the image to match. With zero LVGL rotation the two
 coordinate systems agree.
 
-An optional callback lets the component cancel work that became obsolete while
-it was waiting for the display. The callback must only check state. If hardware
-fails or the callback cancels after drawing began, some pixels may have changed.
+An optional callback lets the component reject work before processing and
+check whether it is still current after processing. The callback must only
+check state. If hardware fails or the callback cancels after drawing began,
+some pixels may have changed.
 
 This example draws a complete 16 by 16 RGB565 image at its original size.
 
@@ -320,7 +346,7 @@ image that LVGL rotated 90 degrees clockwise, request 270 degrees clockwise.
 A 90 or 270 degree rotation swaps the width and height of the result.
 
 During final validation, component authors can check the per-display lists
-`mipi_dsi.get_data()["rgb565_transform_ids"]` and
-`mipi_dsi.get_data()["framebuffer_readback_ids"]`. Check the runtime drawing
+`mipi_dsi.get_data().rgb565_transform_ids` and
+`mipi_dsi.get_data().framebuffer_readback_ids`. Check the runtime drawing
 capability again after setup. Components that draw on a display should also
 declare the writer with `display.register_external_writer(display_id, owner)`.

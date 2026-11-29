@@ -74,9 +74,9 @@ from `to_code`:
 - `canopen.enable_sdo_client()`: the SDO client (`read_sdo()`, `write_sdo()`, ...). It fails if a hub has
   `sdo_client: false`.
 - `canopen.enable_nmt_master()`: the NMT master (`send_nmt()`).
-- `canopen.request_pdos(hub_id, rpdos=0, tpdos=0, storage=False)`: the node's own PDOs (see [PDOs](#pdos)), PDO
-  numbers 0 to `rpdos` - 1 and 0 to `tpdos` - 1 on that hub (the largest request wins, at most 32 each). A component
-  that uses them checks its hub with `require_node_id()`.
+- `canopen.request_pdos(hub_id, rpdos=0, tpdos=0, storage=False)`: the node's own PDOs (see [PDOs](#pdos)), PDO numbers
+  0 to `rpdos` - 1 and 0 to `tpdos` - 1 on that hub (the largest request wins); the RPDO or TPDO code is only built when
+  some hub reserves that kind. A component that uses them checks its hub with `require_node_id()`.
 - `canopen.request_od(hub_id, vars=0, arrays=0, records=0, record_subs=0, handlers=0)`: room for the OD entries a
   component adds (see [Object dictionary](#object-dictionary)). `vars` counts `add_var()` and `add_string()`, `arrays`
   `add_array()`, `records` the `add_record()` calls and `record_subs` all their sub-entries (sub 0 included),
@@ -407,7 +407,8 @@ void MyComponent::publish_state_(uint16_t state) {
   the entry's size. Mapped entries need `OD_TPDO` (in a TPDO) or `OD_RPDO` (in an RPDO) in their attributes, next to
   the SDO access. A mapping that doesn't match the OD (a missing entry, one without the PDO attribute, or mapped longer
   than the entry) isn't a setup error: CANopenNode disables that PDO and sends an EMCY, and the hub logs the PDO and
-  its mapping record. Configuring a PDO again replaces its whole configuration.
+  its mapping record. Configuring a PDO again replaces its whole configuration; PDO numbers are per hub, so components
+  sharing a hub use different numbers.
 - Only event-driven transmission types: 254 and 255 (both the same here); SYNC isn't supported. A TPDO goes out on
   `request_tpdo()` and, with an `event_timer_ms`, periodically; `inhibit_time_100us` is the minimum time between two
   frames. An RPDO's `event_timer_ms` is a receive timeout: the node sends an EMCY when no frame arrives within it.
@@ -430,13 +431,13 @@ A TPDO reads its entries and an RPDO writes them through the entries' handlers, 
 
 An RPDO frame shorter than its mapping isn't written, and the node sends an EMCY.
 
-`request_tpdo(n)` sends TPDO `n` at the next processing. It returns `false` before the hub's `setup()` or for a TPDO
-number past the reserved ones; a disabled TPDO takes the request and sends nothing. `request_tpdo(index, sub)` sends
-the TPDO that maps the entry; it needs an entry with a handler (CANopenNode keeps the request flags there) and `sub`
-below 32. It returns `true` when the request flag is set, which sends a frame only if a TPDO maps the entry, and `false`
-without TPDOs, before the hub's `setup()` or for an entry without a handler. There is one flag per sub-entry: if several
-TPDOs map it, only the first one is sent. Requests made while the node isn't `OPERATIONAL` send nothing, but entering it
-sends every TPDO anyway.
+`request_tpdo(n)` sends TPDO `n` at the next processing. It returns `false` before the hub's `setup()`, after a failed
+one or for a TPDO number past the reserved ones; a disabled TPDO takes the request and sends nothing.
+`request_tpdo(index, sub)` sends the TPDO that maps the entry; it needs an entry with a handler (CANopenNode keeps the
+request flags there) and `sub` below 32. It returns `true` when the request flag is set, which sends a frame only if a
+TPDO maps the entry, and `false` without TPDOs, before the hub's `setup()`, after a failed one or for an entry without a
+handler. There is one flag per sub-entry: if several TPDOs map it, only the first one is sent. Requests made while the
+node isn't `OPERATIONAL` send nothing, but entering it sends every TPDO anyway.
 
 ### Changing PDOs at runtime
 

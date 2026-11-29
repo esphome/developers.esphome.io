@@ -427,7 +427,7 @@ A TPDO reads its entries and an RPDO writes them through the entries' handlers, 
 An RPDO frame shorter than its mapping isn't written, and the node sends an EMCY.
 
 `request_tpdo(n)` sends TPDO `n` at the next processing. It returns `false` before the hub's `setup()` or for a TPDO
-number past the configured ones; a disabled TPDO takes the request and sends nothing. `request_tpdo(index, sub)` sends
+number past the reserved ones; a disabled TPDO takes the request and sends nothing. `request_tpdo(index, sub)` sends
 the TPDO that maps the entry; it needs an entry with a handler (CANopenNode keeps the request flags there) and `sub`
 below 32. It returns `true` when the request flag is set, which sends a frame only if a TPDO maps the entry, and `false`
 without TPDOs, before the hub's `setup()` or for an entry without a handler. There is one flag per sub-entry: if several

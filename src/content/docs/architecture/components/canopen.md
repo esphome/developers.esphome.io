@@ -390,7 +390,7 @@ void MyComponent::publish_state_(uint16_t state) {
   this->state_ = state;
   // send the TPDO that maps it
   if (!this->canopen_->request_tpdo(0x2000, 0))
-    ESP_LOGW(TAG, "State TPDO request refused");  // no TPDOs, or before the hub's setup()
+    ESP_LOGW(TAG, "State TPDO request refused");  // no TPDOs, or the hub not set up or failed
 }
 ```
 

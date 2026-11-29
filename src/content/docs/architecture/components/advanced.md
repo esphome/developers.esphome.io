@@ -548,8 +548,8 @@ emits the define that enables the RTC backend on ESP32, so always route the chos
 on, such as a security counter, calls `sync()` on the same preference object after `save()`:
 
 ```cpp
-this->pref_.save(&counter);
-if (!this->status_comm_result(this->pref_.sync(), LOG_STR("Counter save failed")))
+// sync() returns true when nothing is queued, so check save() too
+if (!this->status_comm_result(this->pref_.save(&counter) && this->pref_.sync(), LOG_STR("Counter save failed")))
   return;  // not on flash yet; keep the old state and retry later
 ```
 

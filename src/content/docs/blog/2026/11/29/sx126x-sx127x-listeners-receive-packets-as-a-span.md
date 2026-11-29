@@ -36,15 +36,8 @@ bytes of flash.
 
 ## Who This Affects
 
-External components that implement `SX126xListener` or `SX127xListener`. A code search found these public ones:
-
-- Meshtastic: USA-RedDragon/esphome-component-meshtastic, Andrik45719/esphome-meshtastic, randybb/esphome-components,
-  SeByDocKy/myESPhome
-- MeshCore: urbanframe/esphome-meshcore, SeByDocKy/myESPhome
-- hn/esphome-mbus, jktjkt/jkt-esphome-components (`enika_poseidon`), LeonhardFeiner/esphome_bresser,
-  mikedamage/coop-deville, sensmos-network/sensmos-esphome, yawor/aquilo-esphome
-
-Components that derive from `RadioLink`, which the search found none of.
+- External components that implement `SX126xListener` or `SX127xListener`
+- External components that derive from `RadioLink`
 
 **Most YAML configurations are not affected.** `x.size()`, `x[i]`, `x.data()`, `for (auto b : x)`,
 `std::string(x.begin(), x.end())`, `format_hex(x)`, `format_hex_pretty(x)`, `format_hex_to(buf, x)`,
@@ -54,8 +47,6 @@ work. A lambda breaks only if it:
 - changes `x` (`x.push_back(...)`, `x.clear()`)
 - calls `x.at(i)`
 - keeps `x` past a `delay` or other wait: the buffer holds the next packet by then
-
-None of the public configurations found by the code search did any of these.
 
 ## Migration Guide
 

@@ -355,7 +355,8 @@ them before the hub's `setup()` (see [Setup order](#setup-order)):
 ESPHOME_LOG_TAG(TAG, "my_component");
 
 // members: uint16_t state_; uint8_t command_; canopen::OdObject state_handler_; Command command_handler_
-// (an OdObject subclass with an od_write() that stores and acts on the command, as in OD handlers)
+// (an OdObject subclass with an od_write() that stores and acts on the command, as in OD handlers; RPDOs ignore
+// its result, so it logs a value it rejects)
 
 // from code generation, or a setup() that runs before the hub's setup()
 void MyComponent::add_od_entries() {
@@ -445,8 +446,8 @@ parameters), both meaning the PDO records here. Writing `"save"` (`0x65766173`) 
 parameters in the preferences, written to flash at once (a failed save aborts the SDO write); they replace the
 configured ones at the next boot. Writing `"load"` (`0x64616F6C`) to
 `0x1011` returns to the configured parameters from the next boot on. Stored parameters belong to the configured
-defaults and to the hub: a firmware that configures other PDOs, or a hub whose `id` changed, ignores them and starts
-from its configuration. Storage is optional because it costs flash and preferences; one component asking for it
+defaults and to the hub: a firmware that configures other PDOs, or a hub whose `id` changed, ignores them without a
+log line and starts from its configuration. Storage is optional because it costs flash and preferences; one component asking for it
 compiles it for every hub.
 
 PDOs are guarded by `USE_CANOPEN_PDO`, the storage by `USE_CANOPEN_PDO_STORAGE`. They are available in ESPHome

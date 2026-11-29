@@ -83,7 +83,10 @@ from `to_code`:
   `handlers` `set_object()`. The counts are upper limits, summed per hub; the hub counts its own entries.
 
 The hub's object dictionary and PDO table are sized from these calls when the firmware is built, so nothing is
-allocated at runtime. Adding more than was declared fails the hub's setup, with a log line naming the index or PDO.
+allocated at runtime. Adding more than was declared fails the hub's setup: a PDO past the reserved ones is logged by
+number, and a full OD with one line of used / declared counts per kind. The hub's `dump_config()` prints the same
+counts (`OD: vars 9/9, arrays 3/3, ...`), which shows a declaration that is too large. A component that calls
+`set_hardware_version()` from C++ without the `hardware_version` option declares `request_od(hub_id, vars=1)` for it.
 
 `canopen.require_node_id(hub_id, what)` checks from a `FINAL_VALIDATE_SCHEMA` that the hub is a node, for components
 that need its OD; it returns the hub's config.

@@ -550,7 +550,7 @@ on, such as a security counter, calls `sync()` on the same preference object aft
 ```cpp
 // sync() returns true when nothing is queued, so check save() too
 if (!this->status_comm_result(this->pref_.save(&counter) && this->pref_.sync(), LOG_STR("Counter save failed")))
-  return;  // not on flash yet; keep the old state and retry later
+  return;  // not on flash yet (it stays queued for the periodic save): don't act on it yet, retry later
 ```
 
 `sync()` returns `true` once the value is stored. On ESP32 and Zephyr (nRF52) it writes only this preference and
@@ -559,8 +559,8 @@ every component's queued values. On ESP8266, RP2040, LibreTiny and host `sync()`
 all queued values. It works on every platform, so no `#ifdef` is needed. It may write to flash (ESP32 skips a value
 that is already stored), so sync changed values rarely, not values that change often.
 
-It returns `false` when the value is not on flash afterwards: an RTC preference (RTC memory does not survive a power
-loss), no backend, or a write error.
+It returns `false` when the value is not on flash afterwards: an RTC preference on ESP32, ESP8266 or LibreTiny (RTC
+memory does not survive a power loss; the other platforms keep every preference in flash), no backend, or a write error.
 
 ## See Also
 

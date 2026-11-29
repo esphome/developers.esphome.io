@@ -31,6 +31,9 @@ bytes of flash.
    first time it does. GCC and clang do not warn at compile time about overriding a deprecated virtual, so look for
    that log line.
 1. `packet_interface::RadioLink::receive_()` takes a `std::span<const uint8_t>`. There is no deprecation path for it.
+   A `RadioLink` subclass that still overrides the vector `on_packet()` no longer builds ("overriding final
+   function"), since the radios only call the span form; override the span form instead. Calling `on_packet()` on a
+   link with a vector still works.
 1. `x` in the `on_packet` automation is a `ByteView`: a `std::span<const uint8_t>` that also converts to
    `std::vector<uint8_t>` and compares with one.
 
@@ -74,9 +77,21 @@ on_packet:
 
 ## Supporting Multiple ESPHome Versions
 
-Keep the vector override until your minimum ESPHome version is 2026.12.0. It is called on both: directly before
-2026.12.0, and through the deprecated default from 2026.12.0, at the cost of one copy per packet. Switch to the span
-override once older versions are no longer supported, and before 2027.6.0.
+Use the version macro to override the right form on each version, which avoids the copy per packet and the warning
+on 2026.12.0 and later:
+
+```cpp
+#include "esphome/core/version.h"
+
+#if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 12, 0)
+void on_packet(std::span<const uint8_t> packet, float rssi, float snr) override;
+#else
+void on_packet(const std::vector<uint8_t> &packet, float rssi, float snr) override;
+#endif
+```
+
+Keeping only the vector override also works on both until 2027.6.0: it is called directly before 2026.12.0, and through
+the deprecated default from 2026.12.0, at the cost of one copy per packet and the one-time warning.
 
 ## Timeline
 

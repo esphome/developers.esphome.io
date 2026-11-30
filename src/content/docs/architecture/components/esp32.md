@@ -19,6 +19,7 @@ from esphome.types import ConfigType
 
 CONF_TASK_CORE = "task_core"
 
+
 def _final_validate(config: ConfigType) -> ConfigType:
     if config[CONF_TASK_CORE] == 1 and esp32.user_sdkconfig_bool("CONFIG_FREERTOS_UNICORE"):
         raise cv.Invalid("task_core: 1 requires FreeRTOS dual-core mode")

@@ -7,8 +7,8 @@ instead of reading the esp32 config itself, so it keeps working when esp32 chang
 
 - `esp32.execute_from_psram()`: whether `execute_from_psram` is on under `esp32: framework: advanced:`.
 - `esp32.user_sdkconfig_bool(name)`: a yes/no option from the user's `esp32: framework: sdkconfig_options:`.
-  It returns `True` for `y`, `False` for `n` (in any case) and `None` when the user did not set it, so a check can
-  tell "off" from "left at the ESP-IDF default".
+  It returns `True` for `y`, `False` for `n` (in any case) and `None` when the user did not set it or set something
+  else, so a check can tell "off" from "left at the ESP-IDF default".
 
 ```python
 from esphome.components import esp32

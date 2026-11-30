@@ -552,6 +552,27 @@ and C61); call it from a validator or a callable default, not while the schema i
 target is not known yet. `validate_storage` accepts `flash` or `rtc` and rejects `rtc` where it is unavailable. `is_in_flash()` also
 emits the define that enables the RTC backend on ESP32, so always route the chosen value through it in `to_code`.
 
+### Writing a value to flash right away
+
+`save()` on a flash preference only queues the value. It reaches flash on the next periodic save (set by
+`flash_write_interval`), which a user may lengthen or suspend. A value that must be on flash before the component goes
+on, such as a security counter, calls `sync()` on the same preference object after `save()`:
+
+```cpp
+// sync() returns true when nothing is queued, so check save() too
+if (!this->status_comm_result(this->pref_.save(&counter) && this->pref_.sync(), LOG_STR("Counter save failed")))
+  return;  // not on flash yet (it stays queued for the periodic save): don't act on it yet, retry later
+```
+
+`sync()` returns `true` once the value is stored. On ESP32 and Zephyr (nRF52) it writes only this preference and
+leaves every other queued value for the periodic save; do not call `global_preferences->sync()` for this, which writes
+every component's queued values. On ESP8266, RP2040, LibreTiny and host `sync()` runs the global sync, so it writes
+all queued values. It works on every platform, so no `#ifdef` is needed. It may write to flash (ESP32 skips a value
+that is already stored), so sync changed values rarely, not values that change often.
+
+It returns `false` when the value is not on flash afterwards: an RTC preference on ESP32, ESP8266 or LibreTiny (RTC
+memory does not survive a power loss; the other platforms keep every preference in flash), no backend, or a write error.
+
 ## See Also
 
 - Component Loop Control: [`esphome/core/component.h`](https://github.com/esphome/esphome/blob/dev/esphome/core/component.h) and [`esphome/core/component.cpp`](https://github.com/esphome/esphome/blob/dev/esphome/core/component.cpp)

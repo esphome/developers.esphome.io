@@ -22,6 +22,11 @@ this->listener_.poll(this->link_, !this->link_was_up_,
                      "Another client already connected - Bye Bye\n");
 ```
 
+Rejecting a busy peer needs a second socket: the listener accepts the newcomer to send the message while the first
+connection is still open. A single-peer server that turns peers away must reserve that extra socket, for example
+`socket.consume_sockets(1, "my_component")` in its config validator, or an automatically sized pool can be full and
+the message never sent.
+
 `uart_tcp` is the first caller; `tcp_uart`'s server role (esphome#20026) follows. A server role calls
 `require_tcp_listener()` and, for a non-empty `allowed_ips`, `add_ipv4_allow`. An empty or omitted list does
 not compile the allow list, and every peer is accepted.
@@ -52,6 +57,7 @@ CONFIG_SCHEMA = cv.All(
         default_type="client",
         lower=True,
     ),
+    # A server that rejects busy peers also needs socket.consume_sockets(1, "my_component").
     socket.consume_role_sockets("my_component"),
 )
 

@@ -1208,6 +1208,8 @@ to stop working.
 - Removing a platform or component
 - Changing the generated C++ code in ways that break documented C++ API
 - Changing configuration inheritance (e.g., removing schema extensions)
+- Removing, renaming or changing the signature of a public Python function or class (see
+  [Python Functions and Classes](#python-functions-and-classes))
 
 #### Not Python Breaking Changes
 
@@ -1223,10 +1225,9 @@ to stop working.
 > [!WARNING]
 > **External Components**
 >
-> External components that rely on ESPHome's Python implementation may break between releases. Only documented
-> configuration schemas are guaranteed stable. Python code in `esphome/core/` and the platform components that is
-> actively used by other components is considered stable API. Other Python code is internal implementation and may
-> change at any time.
+> External components that rely on ESPHome's Python implementation may break between releases. Documented
+> configuration schemas, documented Python API and the helpers of `esphome/core/` and the platform components that
+> other components call are stable API. Other Python code is internal implementation and may change at any time.
 
 ### Python Deprecation Process
 

@@ -15,6 +15,7 @@ instead of reading the esp32 config itself, so it keeps working when esp32 chang
 ```python
 from esphome.components import esp32
 import esphome.config_validation as cv
+from esphome.types import ConfigType
 
 
 def _final_validate(config: ConfigType) -> ConfigType:

@@ -86,7 +86,8 @@ that's required for our minimal SPI component!
 ## Reading and writing registers
 
 Most SPI chips are read and written through registers: chip select goes low, a header byte names the register, the data
-follows, and chip select goes high. `SPIDevice` does this in one call:
+follows, and chip select goes high. `SPIDevice` does this in one call, inside one chip select window, so the driver
+does not call `enable()` or `disable()` around it:
 
 | Helper | What it sends |
 | --- | --- |
@@ -95,9 +96,12 @@ follows, and chip select goes high. `SPIDevice` does this in one call:
 | `write_register(address, value)` | the address and one byte |
 | `write_registers(address, data, length)` | the address and `length` bytes (a burst write) |
 
+`address` is one byte, or a brace list of header bytes for chips that send a command or a 16-bit address first (see
+below).
+
 The address byte is sent as given, so the driver adds its chip's read or write bit itself: `reg | 0x80` is a read on
-most sensors but a write on Semtech radios and Maxim converters. A single-register read or write goes out as one bus
-transaction. Keep the bit in one place by calling the helpers from one small wrapper per access type:
+most sensors but a write on Semtech radios and Maxim converters. Keep the bit in one place by calling the helpers from
+one small wrapper per access type:
 
 ```cpp
 // Before

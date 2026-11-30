@@ -864,6 +864,12 @@ or call these classes, so they form the contract everything else builds on.
 - **Public API**: every `public` method or member in `esphome/core/` and the base entity classes
 - **Internal Implementation**: `protected` and `private` members
 
+The platform components count as core: `esp32`, `esp8266`, `rp2`, `libretiny` (with `bk72xx`, `rtl87xx` and
+`ln882x`), `nrf52`, `zephyr` and `host`. Every other component builds on them, so their `public` C++ members and the
+Python helpers other components call (such as `esp32.add_idf_sdkconfig_option()`) are public API, documented or not.
+A new helper in core or a platform component is new public API: add it in its own PR, shaped so every existing site
+doing the same thing can use it, and convert those sites in a follow-up PR.
+
 Changing or removing one needs a 6-month `ESPDEPRECATED` window, or, when a clean break is unavoidable, a
 **Developer breaking change** with a migration note in the PR description.
 
@@ -1158,7 +1164,7 @@ is identical, only the dump and editor presentation change.
 Unlike C++, most Python code in ESPHome is **internal implementation** unless explicitly documented:
 
 - **Public API**: Only functions and classes documented in developer documentation or explicitly intended for use by
-  external components
+  external components, plus the helpers of `esphome/core/` and the platform components that other components call
 - **Internal Implementation**: All other Python code, even if not prefixed with underscore
 
 > [!NOTE]
@@ -1216,8 +1222,8 @@ to stop working.
 > **External Components**
 >
 > External components that rely on ESPHome's Python implementation may break between releases. Only documented
-> configuration schemas are guaranteed stable. Python code in `esphome/core/` that is actively used by existing core
-> components is considered stable API. Python code that is not called by any core component is internal implementation
+> configuration schemas are guaranteed stable. Python code in `esphome/core/` and the platform components that is
+> actively used by other components is considered stable API. Python code that is not called by any core component is internal implementation
 > and may change at any time.
 
 ### Python Deprecation Process

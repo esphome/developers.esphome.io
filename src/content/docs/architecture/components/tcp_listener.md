@@ -19,15 +19,16 @@ queued.
 
 ```cpp
 this->listener_.poll(this->link_, !this->link_was_up_,
-                     "Another client already connected - Bye Bye\n");
+                     F("Another client already connected - Bye Bye\n"));
 ```
 
 The reject path is compiled only when a component asks for it, so it costs no RAM or flash for listeners that never
 turn peers away. Call `socket.require_tcp_listener_reject()` from the component's `to_code` (it also pulls in the
 listener). Without it `poll()` ignores the message and the newcomer stays in the backlog.
 
-The message must be a static string (a string literal): the listener keeps the pointer and reads from it across
-polls until the message has drained, so a pointer to a temporary buffer is invalid.
+The message is a `ProgmemStr` (a flash string): wrap literals with `F(...)` / `ESPHOME_F(...)`. The listener
+keeps the pointer and reads it from flash across polls until the message has drained, so a pointer to a
+temporary buffer is invalid.
 
 Rejecting a busy peer needs a second socket: the listener accepts the newcomer to send the message while the first
 connection is still open. A single-peer server that turns peers away must reserve that extra socket, for example

@@ -22,6 +22,10 @@ this->listener_.poll(this->link_, !this->link_was_up_,
                      "Another client already connected - Bye Bye\n");
 ```
 
+The reject path is compiled only when a component asks for it, so it costs no RAM or flash for listeners that never
+turn peers away. Call `socket.require_tcp_listener_reject()` from the component's `to_code` (it also pulls in the
+listener). Without it `poll()` ignores the message and the newcomer stays in the backlog.
+
 Rejecting a busy peer needs a second socket: the listener accepts the newcomer to send the message while the first
 connection is still open. A single-peer server that turns peers away must reserve that extra socket, for example
 `socket.consume_sockets(1, "my_component")` in its config validator, or an automatically sized pool can be full and
@@ -67,6 +71,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     if config[CONF_ROLE] == "server":
         socket.require_tcp_listener()
+        socket.require_tcp_listener_reject()
         cg.add(var.set_server(True))
         socket.add_ipv4_allow(var.set_allow, config.get(CONF_ALLOWED_IPS), config[CONF_ID])
     else:

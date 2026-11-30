@@ -445,6 +445,26 @@ FINAL_VALIDATE_SCHEMA = fv.unique_platform_key(
 
 These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#21462).
 
+A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
+`CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
+when they change. In final validation, `logger.serial_hardware_uart()` and `logger.configured_hardware_uart()`
+(ESPHome 2026.12.0 and later, esphome/esphome#23466) say which UART the logger uses. In `to_code`,
+`network.configured_interfaces()` (esphome/esphome#23323) and `debug_scheduler_enabled()` from `esphome.core.config`
+(esphome/esphome#23451), both 2026.12.0 and later, answer for the network and the scheduler. When none fits, add one
+to the component that owns the setting.
+
+A hardware resource that only one component may drive is claimed through the component that owns it, and the build
+fails when a second one claims it. On the ESP8266, a component that programs hardware timer 1 calls `use_timer1()`
+from `to_code` (ESPHome 2026.11.0 and later, esphome/esphome#20794):
+
+```python
+async def to_code(config: ConfigType) -> None:
+    if CORE.is_esp8266:
+        from esphome.components.esp8266.const import use_timer1
+
+        use_timer1(DOMAIN)
+```
+
 ### Platform components
 
 Some components are **platform components**: instead of a single configuration block, the top-level YAML key holds a

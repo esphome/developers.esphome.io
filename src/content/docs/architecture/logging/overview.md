@@ -147,26 +147,38 @@ while (logger::global_logger->console_read(byte)) {
 
 They exist on ESP32 (UART, USB CDC and USB Serial JTAG), ESP8266, RP2040 and LibreTiny, not on nRF52 or
 the host. The port is the one chosen by the logger's `hardware_uart`, fixed at build time; the logger
-must have a non-zero `baud_rate`, so validate that in your component's `FINAL_VALIDATE_SCHEMA`, as
-`improv_serial` does:
+must have a non-zero `baud_rate`, so validate that in your component's `FINAL_VALIDATE_SCHEMA`.
+`logger.serial_hardware_uart()` returns the hardware UART the log is written to, or `None` when there is no logger,
+serial logging is off or the platform has no `hardware_uart`, such as host (ESPHome 2026.12.0 and later,
+esphome/esphome#23466):
 
 ```python
-from esphome.components.logger import DOMAIN as LOGGER_DOMAIN
+from esphome.components import logger
 import esphome.config_validation as cv
-from esphome.const import CONF_BAUD_RATE
-import esphome.final_validate as fv
 from esphome.types import ConfigType
 
 DEPENDENCIES = ["logger"]
 
 
 def _validate_logger(config: ConfigType) -> None:
-    if fv.full_config.get()[LOGGER_DOMAIN][CONF_BAUD_RATE] == 0:
-        raise cv.Invalid("my_component requires the logger baud_rate to be not 0")
+    if logger.serial_hardware_uart() is None:
+        raise cv.Invalid("my_component needs the logger to write to a serial port")
 
 
 FINAL_VALIDATE_SCHEMA = _validate_logger
 ```
+
+The same call tells a component that needs a UART to itself whether the log is already using it:
+
+```python
+if logger.serial_hardware_uart() == logger.UART1:
+    raise cv.Invalid("my_component needs UART1, which the logger uses")
+```
+
+`logger.configured_hardware_uart()` returns `hardware_uart` even when serial logging is off, for a check that
+does not depend on the baud rate: on ESP32 a `USB_CDC` console takes the USB peripheral whatever the baud rate.
+Do not read the logger's keys from `fv.full_config` yourself; the helpers follow the logger's defaults and any
+change to its options.
 
 Log lines keep going to the same port, so the protocol on the other end must skip text it does not expect.
 

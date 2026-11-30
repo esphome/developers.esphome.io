@@ -45,6 +45,8 @@ this->pref_ = global_preferences->make_preference<bool>(this->get_object_id_hash
 this->pref_ = this->make_entity_preference<bool>();
 ```
 
+`make_entity_preference()` has existed since ESPHome 2026.2.0, so the switch needs no version check.
+
 See [Entity Preferences: Use make_entity_preference() Instead of get_preference_hash()](/blog/2026/02/12/entity-preferences-use-make_entity_preference-instead-of-get_preference_hash/) for the preference patterns.
 
 ## Supporting Multiple ESPHome Versions

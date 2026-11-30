@@ -92,6 +92,7 @@ export default defineConfig({
                 "architecture/components/socket_consumption_api",
                 "architecture/components/wifi",
                 "architecture/components/esp32_tls",
+                "architecture/components/esp32_config",
                 "architecture/components/esp32_rmt",
                 "architecture/components/ipv4_allow",
                 "architecture/components/tcp_client_link",

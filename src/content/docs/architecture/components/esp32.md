@@ -1,6 +1,8 @@
 ---
-title: "Reading the ESP32 Configuration"
+title: "ESP32"
 ---
+
+## Reading the ESP32 configuration
 
 A component that depends on an `esp32:` setting asks the `esp32` platform for it from its `FINAL_VALIDATE_SCHEMA`
 instead of reading the esp32 config itself, so it keeps working when esp32 changes how it stores that setting.
@@ -26,5 +28,4 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 Both read the full configuration, so they only work during final validation, not in `to_code`.
 
-`user_sdkconfig_bool()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23575), and
-`execute_from_psram()` in 2026.12.0 and later (esphome/esphome#23524).
+They are available in ESPHome 2026.12.0 and later (esphome/esphome#23524, esphome/esphome#23575).

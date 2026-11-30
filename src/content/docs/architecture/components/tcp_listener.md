@@ -13,6 +13,15 @@ The listener owns the listen socket and, when the config passes a list, an
 `poll()` accepts one peer at a time and adopts the socket into the caller's `TcpClientLink`. A second connection waits
 in the stack until the first one drops. The listen backlog is 1 unless the caller passes another to `poll_listen()`.
 
+Pass a message as the third argument to `poll()` to turn that newcomer away instead: the listener accepts it on its
+own socket, sends the text and hangs up, leaving the live peer's link untouched. With no message the newcomer stays
+queued.
+
+```cpp
+this->listener_.poll(this->link_, !this->link_was_up_,
+                     "Another client already connected - Bye Bye\n");
+```
+
 `uart_tcp` is the first caller; `tcp_uart`'s server role (esphome#20026) follows. A server role calls
 `require_tcp_listener()` and, for a non-empty `allowed_ips`, `add_ipv4_allow`. An empty or omitted list does
 not compile the allow list, and every peer is accepted.
@@ -103,7 +112,8 @@ void loop() override {
 }
 ```
 
-A rejected peer is closed without being adopted, and the warning is logged at most once every 5 seconds.
+A rejected peer is closed without being adopted, and the warning is logged at most once every 5 seconds. A busy
+peer turned away by `poll()`'s message is logged the same way, as `Rejected a second peer`.
 Call the listener's `dump_config()` from the component's own `dump_config()`; it prints one line per
 allowed network. `EAGAIN`, `EWOULDBLOCK`, `ECONNABORTED` and `EINTR` from
 `accept()` are ignored. Running out of sockets or memory (`ENFILE`, `EMFILE`, `ENOBUFS`, `ENOMEM`) is not logged and
@@ -118,6 +128,8 @@ the links, and returns true when a connection waits. Call `accept(link)`
 right after `poll_listen()` returned true. It returns the accepted socket, or `nullptr` when none was waiting, the
 allow list rejected the peer or the accept failed. A listener error closes the listen socket as above, and
 `poll_listen()` reopens it after `link`'s reconnect interval. The caller picks the link that adopts the socket.
+`accept()` takes an optional second argument; pass `false` to skip the `Client connected from …` line, which the
+reject path uses so a peer that is about to be turned away is not logged as connected.
 
 ```cpp
 if (this->listener_.poll_listen(this->links_[0], this->links_.size())) {

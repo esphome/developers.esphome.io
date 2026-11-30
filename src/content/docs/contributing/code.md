@@ -867,8 +867,9 @@ or call these classes, so they form the contract everything else builds on.
 The platform components count as core: `esp32`, `esp8266`, `rp2`, `libretiny` (with `bk72xx`, `rtl87xx` and
 `ln882x`), `nrf52`, `zephyr` and `host`. Every other component builds on them, so their `public` C++ members and the
 Python helpers other components call (such as `esp32.add_idf_sdkconfig_option()`) are public API, documented or not.
-A new helper in core or a platform component is new public API: add it in its own PR, shaped so every existing site
-doing the same thing can use it, and convert those sites in a follow-up PR.
+A new helper in core or a platform component that other components call is new public API: add it in its own PR,
+shaped so every existing site doing the same thing can use it, and convert those sites in a follow-up PR. A helper a
+component uses only inside itself is not covered.
 
 Changing or removing one needs a 6-month `ESPDEPRECATED` window, or, when a clean break is unavoidable, a
 **Developer breaking change** with a migration note in the PR description.

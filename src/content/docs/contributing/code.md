@@ -875,9 +875,11 @@ includes components that expose a global accessor (`global_wifi_component`, `glo
 
 - **Public API**: methods, actions and behavior documented on esphome.io or developers.esphome.io. Changing one is a
   breaking change.
-- **Undocumented API**: every other `public` member. Many are `public` only so code generation, other components or
-  helper classes can call them. They may change or be removed with the **Undocumented C++ API change** box ticked;
+- **Undocumented API**: every other `public` member that is meant to be called at run time, by lambdas, other
+  components or helper classes. It may change or be removed with the **Undocumented C++ API change** box ticked;
   no deprecation is required.
+- **Code generation only**: a `public` member that exists solely for code generation to call (a configuration setter
+  that `to_code` emits) and is not meant to be called at run time. Changing it needs neither box.
 - **Internal Implementation**: `protected` and `private` members.
 
 > [!NOTE]
@@ -890,7 +892,7 @@ includes components that expose a global accessor (`global_wifi_component`, `glo
 >   bool is_connected() const;          // PUBLIC API - documented on the esphome.io wifi page
 >   bool is_ap_active() const;          // PUBLIC API - documented on the esphome.io wifi page
 >   void set_sta(const WiFiAP &ap);     // UNDOCUMENTED - may change with the checkbox ticked
->   void set_reboot_timeout(uint32_t);  // UNDOCUMENTED - only called by code generation
+>   void set_reboot_timeout(uint32_t);  // CODE GENERATION ONLY - no box needed
 >
 >  protected:
 >   bool connected_;                    // INTERNAL - can change
@@ -900,8 +902,9 @@ includes components that expose a global accessor (`global_wifi_component`, `glo
 > ```
 >
 > Changing `is_connected()` is a breaking change, because lambdas on esphome.io call it as
-> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`. `set_sta()` and
-> `set_reboot_timeout()` are not documented, so a PR may change them by ticking **Undocumented C++ API change**.
+> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`. `set_sta()` is not documented, so
+> a PR may change it by ticking **Undocumented C++ API change**. `set_reboot_timeout()` is only called by code
+> generation, so changing it needs neither box.
 
 #### Which PR Template Box to Tick
 
@@ -909,7 +912,7 @@ includes components that expose a global accessor (`global_wifi_component`, `glo
   class `final`, that leave every documented call working.
 - **Undocumented C++ API change**: a change to an undocumented `public` member that lambda users or external
   components may depend on. Not for `protected` or `private` members, or for pure additions.
-- Code that has not been in a release yet needs neither box.
+- Code that has not been in a release yet needs neither box, and neither does a member only code generation calls.
 - A change to a documented member also updates its esphome.io or developers.esphome.io page in the same release, so
   published examples keep compiling.
 

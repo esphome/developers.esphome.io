@@ -937,19 +937,20 @@ configurations to stop compiling or behaving correctly. Breaking changes must be
 
 #### C++ Breaking Changes Include
 
-- Changing the signature of a documented method, or of a `public` method in a core or base entity class
-- Removing a documented method, or a `public` method from a core or base entity class
+- Changing the signature of a documented method, or of a `public` method in core, a platform component or a base
+  entity class
+- Removing a documented method, or a `public` method from core, a platform component or a base entity class
 - Changing the behavior of a documented feature in an incompatible way
-- Renaming public classes or methods from core/base entity classes
+- Renaming public classes or methods from core, platform components or base entity classes
 - Changing virtual method signatures that components override
-- Changing the inheritance hierarchy of core/base classes
+- Changing the inheritance hierarchy of core, platform component or base classes
 
 #### Not C++ Breaking Changes
 
 - Refactoring internal implementation details
 - Changing `protected` or `private` members
-- Changing or removing undocumented `public` members of a component, including one with a global accessor (tick
-  **Undocumented C++ API change** instead)
+- Changing or removing undocumented `public` members of a component other than a platform component, including one
+  with a global accessor (tick **Undocumented C++ API change** instead)
 - Adding new public methods (as long as they don't conflict with existing usage)
 - Adding new optional parameters with default values
 - Adding new virtual methods with default implementations
@@ -963,7 +964,7 @@ configurations to stop compiling or behaving correctly. Breaking changes must be
 > are guaranteed to stay stable. Undocumented `public` methods of a component, including one reached through a global
 > accessor, may change or be removed in any release.
 >
-> For core and base entity classes, all `public` members are considered stable API.
+> For core, the platform components and base entity classes, all `public` members are considered stable API.
 
 ### C++ Deprecation Process
 
@@ -1224,8 +1225,8 @@ to stop working.
 >
 > External components that rely on ESPHome's Python implementation may break between releases. Only documented
 > configuration schemas are guaranteed stable. Python code in `esphome/core/` and the platform components that is
-> actively used by other components is considered stable API. Python code that is not called by any core component is internal implementation
-> and may change at any time.
+> actively used by other components is considered stable API. Other Python code is internal implementation and may
+> change at any time.
 
 ### Python Deprecation Process
 

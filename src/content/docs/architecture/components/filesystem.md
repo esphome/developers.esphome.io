@@ -74,6 +74,12 @@ A component that reads or writes files takes the filesystem with `filesystem.FIL
 `filesystem_id` option, and validates paths with `filesystem.validate_path`:
 
 ```python
+import esphome.codegen as cg
+from esphome.components import filesystem
+import esphome.config_validation as cv
+from esphome.const import CONF_PATH
+from esphome.types import ConfigType
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.Required(CONF_PATH): filesystem.validate_path,

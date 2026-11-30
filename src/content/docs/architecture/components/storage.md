@@ -63,21 +63,23 @@ class MyDisk final : public storage::BlockDevice, public Component {
 - `flags`: `BLOCK_FLAG_NEEDS_ERASE` (programming only clears bits), `BLOCK_FLAG_REMOVABLE`, `BLOCK_FLAG_READ_ONLY`
   and `BLOCK_FLAG_TRIM` (the device has a use for `trim()`).
 
-The public `read()`, `program()`, `erase()`, `sync()` and `trim()` check the media, the read-only flag, the range and
-the alignment before they call the driver, so the `device_*()` methods get only valid requests. An access may span
-several blocks. `device_erase()`, `device_sync()` and `device_trim()` are optional and return success by default;
-`device_trim()` is called only when `BLOCK_FLAG_TRIM` is set. Return `STORAGE_ERROR_IO` or `STORAGE_ERROR_TIMEOUT`
-when the hardware fails.
+Before they call the driver, the public methods check what applies to them, so the `device_*()` methods get only valid
+requests: `read()` and `program()` check the media, the range and the alignment, and `program()` also the read-only
+flag; `erase()` and `trim()` check the media, the read-only flag and the block range; `sync()` checks only that media is
+present. An access may span several blocks. `device_erase()`, `device_sync()` and `device_trim()` are optional and
+return success by default; `device_trim()` is called only when `BLOCK_FLAG_TRIM` is set. Return `STORAGE_ERROR_IO` or
+`STORAGE_ERROR_TIMEOUT` when the hardware fails.
 
-The public transfers feed the watchdog when the calling task is one the watchdog watches, so a driver does not need to
-feed it between blocks.
+`read()`, `program()` and `erase()` feed the watchdog once per call when the calling task is one the watchdog watches.
+A driver whose single call can take longer than the watchdog timeout, such as a large multi-block erase, feeds it
+itself.
 
 ## Media changes
 
 Set `block_count` once the media is ready, and to 0 when it goes away, then call `media_changed_()`.
-`get_media_generation()` returns a counter that changes on each call, so a consumer can tell that what it cached
-about the media, such as a mounted filesystem, is stale. Keep `block_count` at 0 until the device can serve
-requests: `ram_disk` sets it only after its buffer is allocated.
+`get_media_generation()` returns a counter that `media_changed_()` increments, so a consumer that keeps the value can
+tell that what it cached about the media, such as a mounted filesystem, is stale. Keep `block_count` at 0 until the
+device can serve requests: `ram_disk` sets it only after its buffer is allocated.
 
 ## Locking
 

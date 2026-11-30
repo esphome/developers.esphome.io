@@ -891,7 +891,8 @@ includes components that expose a global accessor (`global_wifi_component`, `glo
 >  public:
 >   bool is_connected() const;          // PUBLIC API - documented on the esphome.io wifi page
 >   bool is_ap_active() const;          // PUBLIC API - documented on the esphome.io wifi page
->   void set_sta(const WiFiAP &ap);     // UNDOCUMENTED - may change with the checkbox ticked
+>   void set_sta(const WiFiAP &ap);     // PUBLIC API - documented on developers.esphome.io (wifi)
+>   void start_scanning();              // UNDOCUMENTED - may change with the checkbox ticked
 >   void set_reboot_timeout(uint32_t);  // CODE GENERATION ONLY - no box needed
 >
 >  protected:
@@ -902,14 +903,16 @@ includes components that expose a global accessor (`global_wifi_component`, `glo
 > ```
 >
 > Changing `is_connected()` is a breaking change, because lambdas on esphome.io call it as
-> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`. `set_sta()` is not documented, so
-> a PR may change it by ticking **Undocumented C++ API change**. `set_reboot_timeout()` is only called by code
+> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`, and so is changing `set_sta()`,
+> which the wifi page on this site documents. `start_scanning()` is documented on neither site, so a PR may change it
+> by ticking **Undocumented C++ API change**. `set_reboot_timeout()` is only called by code
 > generation, so changing it needs neither box.
 
 #### Which PR Template Box to Tick
 
-- **Developer breaking change**: a change to public API as defined above. Not for build changes, or for marking a
-  class `final`, that leave every documented call working.
+- **Developer breaking change**: a change to public API as defined above, including marking a class `final` (see
+  [Marking leaf classes as `final`](#marking-leaf-classes-as-final)). Not for build changes that leave every
+  documented call working.
 - **Undocumented C++ API change**: a change to an undocumented `public` member that lambda users or external
   components may depend on. Not for `protected` or `private` members, or for pure additions.
 - Code that has not been in a release yet needs neither box, and neither does a member only code generation calls.

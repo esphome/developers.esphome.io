@@ -91,7 +91,6 @@ export default defineConfig({
                 "architecture/components/automations",
                 "architecture/components/socket_consumption_api",
                 "architecture/components/wifi",
-                "architecture/components/wifi_roaming_suppression",
                 "architecture/components/esp32_tls",
                 "architecture/components/esp32",
                 "architecture/components/esp32_rmt",

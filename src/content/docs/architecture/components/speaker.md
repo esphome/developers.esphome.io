@@ -113,7 +113,8 @@ to be reconfigured to match.
 
 - `is_running()` / `is_stopped()` / `is_idle()`: convenience checks against the internal `state_` (`STATE_STOPPED`,
   `STATE_STARTING`, `STATE_RUNNING`, `STATE_STOPPING`, `STATE_IDLE`). Your implementation is responsible for updating
-  `state_` as playback progresses.
+  `state_` as playback progresses. `state_` is a `std::atomic<State>`: set, compare and `switch` on it as usual, but
+  pass `this->state_.load()` to `printf`-style logging.
 - `set_volume(float)` / `get_volume()` and `set_mute_state(bool)` / `get_mute_state()`: forward to a configured
   `audio_dac` component when one is set via `set_audio_dac()`; override them if your hardware needs to handle volume or
   mute in software instead.

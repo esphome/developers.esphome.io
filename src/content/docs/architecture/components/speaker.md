@@ -191,8 +191,9 @@ class MySpeaker : public speaker::Speaker, public Component {
 ```
 
 A speaker that passes audio on to another speaker, such as `resampler` (esphome/esphome#23637) or `router`
-(esphome/esphome#23639), forwards `drain()` to that speaker and counts it in `has_unplayed_audio()`, so it is idle only
-while the speaker it feeds is idle too.
+(esphome/esphome#23639), forwards `drain()` to that speaker once its own buffers are empty and that speaker has started,
+so the drain cannot cut off audio still on its way or cancel the start. It also counts that speaker in
+`has_unplayed_audio()`, so it is idle only while the speaker it feeds is idle too.
 
 `STATE_IDLE`, `is_played_out()`, `drain()` and `has_unplayed_audio()` are available in ESPHome 2026.12.0 and later
 (esphome/esphome#23634), together with the idle support in the components above.

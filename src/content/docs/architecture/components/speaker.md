@@ -151,7 +151,8 @@ playing (esphome/esphome#23640).
    other than a full duplex one, uses its I2S bus (esphome/esphome#23635). The mixer's source speakers keep running
    only with `timeout: never` (esphome/esphome#23636).
 2. On the main loop, and only there, move `state_` to `STATE_IDLE` once every frame written has played, and back to
-   `STATE_RUNNING` when new audio arrives. Never enter `STATE_IDLE` after `finish()`, while stopping, or while paused.
+   `STATE_RUNNING` when new audio arrives. Never enter `STATE_IDLE` after a `finish()` that will stop the speaker,
+   while stopping, or while paused.
    Handle `STATE_IDLE` wherever `loop()` or `start()` checks `state_`, usually the same as `STATE_RUNNING`.
 3. Report every frame played through the audio output callbacks before entering `STATE_IDLE`, so a caller that counts
    frames has the whole stream once the speaker is idle.

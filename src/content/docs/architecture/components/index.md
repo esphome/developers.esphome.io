@@ -330,7 +330,8 @@ MULTI_CONF = True
 _get_data = core_data_accessor(DOMAIN, dict)
 ```
 
-`core_data_accessor()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23603).
+`core_data_accessor()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23603). Real components keep
+this state in a `@dataclass`, as the [Python idioms](/contributing/code/#python) describe.
 
 From another component, import it under a clear alias:
 

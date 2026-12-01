@@ -20,13 +20,14 @@ geolocation:
     id: receiver
 ```
 
-Build the schema with `geolocation_schema()` and create the variable with `new_geolocation()` in `to_code`. It
-creates the variable and registers it as a component:
+Build the schema with `geolocation_schema()`. In `to_code`, create and register the component the usual way (here
+with `uart.new_uart_component()`, so the component is reported under your platform's name) and call
+`request_options()`, which compiles in what the user turned on with the options:
 
 ```python
 import esphome.codegen as cg
 from esphome.components import uart
-from esphome.components.geolocation import GeolocationComponent, geolocation_schema, new_geolocation
+from esphome.components.geolocation import GeolocationComponent, geolocation_schema, request_options
 
 DEPENDENCIES = ["uart"]
 
@@ -37,8 +38,8 @@ CONFIG_SCHEMA = geolocation_schema(MyReceiver).extend(uart.UART_DEVICE_SCHEMA)
 
 
 async def to_code(config):
-    var = await new_geolocation(config)
-    await uart.register_uart_device(var, config)
+    await uart.new_uart_component(config)
+    request_options(config)
 ```
 
 `geolocation_schema()` adds `update_interval` (default `20s`), the interval on which the sensors publish, and the
@@ -98,7 +99,8 @@ NMEA output) or clear its bits from `valid` so the sensors show no value.
 
 `publish_fix_()` also stamps the age of each `updated` field for `get_age()`, so set `updated` before calling it.
 `GeolocationComponent::update()` publishes the latest `data_` to the sensors. If your platform overrides `update()`,
-call `GeolocationComponent::update()` from it.
+call `GeolocationComponent::update()` from it. Call `dump_children_(TAG)` from your `dump_config()`; it logs the
+sensors of the platform under its tag.
 
 Set `utc` with `set_utc()` only when the receiver says its UTC is valid, after the `millisecond` of the time. It sets
 `utc_millis` to `millis_64()` moved back by that millisecond, and the time source corrects `utc` by the time elapsed

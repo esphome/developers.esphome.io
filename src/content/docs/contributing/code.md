@@ -759,6 +759,26 @@ In general, we try to avoid use of external libraries.
 - Every component's `__init__.py` **must** define `DOMAIN = "<name>"`, where `<name>` is the component's folder name,
   or CI checks will fail. Use `DOMAIN` (or `from esphome.components.<name> import DOMAIN as <NAME>_DOMAIN` from another
   component) instead of repeating the component name as a string, for example `CORE.data[DOMAIN]`.
+- Keep a component's code generation state in a `@dataclass` under `CORE.data[DOMAIN]`, and read it through a getter
+  made by `core_data_accessor()` instead of writing the getter by hand. The getter creates the entry on first use, and
+  `CORE.data` is cleared between runs:
+
+  ```python
+  from dataclasses import dataclass, field
+
+  from esphome.core import core_data_accessor
+
+
+  @dataclass
+  class MyComponentData:
+      sources: list[str] = field(default_factory=list)
+
+
+  _get_data = core_data_accessor(DOMAIN, MyComponentData)
+  ```
+
+  The factory can also be a container type, such as `core_data_accessor(DOMAIN, set[str])`. It is available in
+  ESPHome 2026.12.0 and later (esphome/esphome#23603).
 - Read the target's framework version with `CORE.framework_version`, a `cv.Version` that sits next to
   `CORE.target_platform` and `CORE.target_framework`, instead of `CORE.data[KEY_CORE][KEY_FRAMEWORK_VERSION]`
   (ESPHome 2026.12.0 and later, esphome/esphome#22881). For example:

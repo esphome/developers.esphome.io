@@ -103,8 +103,8 @@ void MyProvisioner::loop() {
 }
 ```
 
-Keep a timeout as well, in case an attempt never ends. It is available in ESPHome 2026.12.0 and later
-(esphome/esphome#23702).
+Keep a timeout as well, in case an attempt never ends.
+`get_connect_attempts()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23702).
 
 ## Roaming suppression
 

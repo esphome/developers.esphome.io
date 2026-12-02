@@ -74,6 +74,9 @@ void IRAM_ATTR MyComponent::gpio_isr_handler() {
 
 See [Waking from ISR](#waking-from-isr) for per-platform notes.
 
+When the handler only wakes the loop, use `setup_wake_interrupt()` or `attach_wake_interrupt()` instead of writing
+one; see [Waking the loop from a pin interrupt](/architecture/components/gpio/#waking-the-loop-from-a-pin-interrupt).
+
 ### Real-World Examples
 
 #### 1. Interrupt-Driven GPIO Binary Sensor

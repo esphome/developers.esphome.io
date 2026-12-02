@@ -318,7 +318,7 @@ TensorFlow Lite code generator uses for model arrays.
 Use `DOMAIN` wherever code needs the component's name, instead of repeating the string literal. Inside the component:
 
 ```python
-from esphome.core import CORE
+from esphome.core import core_data_accessor
 
 AUTO_LOAD = ["socket"]
 CODEOWNERS = ["@example"]
@@ -326,11 +326,12 @@ DEPENDENCIES = ["i2c"]
 DOMAIN = "example_component"
 MULTI_CONF = True
 
-
-def _get_data() -> dict:
-    # Per-build state for this component, keyed by its name
-    return CORE.data.setdefault(DOMAIN, {})
+# Per-build state for this component, keyed by its name
+_get_data = core_data_accessor(DOMAIN, dict)
 ```
+
+`core_data_accessor()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23603). Real components keep
+this state in a `@dataclass`, as the [Python idioms](/contributing/code/#python) describe.
 
 From another component, import it under a clear alias:
 

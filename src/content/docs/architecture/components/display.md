@@ -167,7 +167,7 @@ Tests that validate every model choose an ESP32 variant on which the model's def
 choose_variant_with_pins(pins, model.get_default("variants", None))
 ```
 
-`variants` is added in esphome/esphome#23693.
+`variants` is available in ESPHome 2026.12.0 and later (esphome/esphome#23693).
 
 ## C++
 

@@ -13,6 +13,28 @@ The listener owns the listen socket and, when the config passes a list, an
 `poll()` accepts one peer at a time and adopts the socket into the caller's `TcpClientLink`. A second connection waits
 in the stack until the first one drops. The listen backlog is 1 unless the caller passes another to `poll_listen()`.
 
+Pass a message as the third argument to `poll()` to turn that newcomer away instead: the listener accepts it on its
+own socket, sends the text and hangs up, leaving the live peer's link untouched. With no message the newcomer stays
+queued.
+
+```cpp
+this->listener_.poll(this->link_, !this->link_was_up_,
+                     ESPHOME_F("Another client already connected - Bye Bye\n"));
+```
+
+The reject path is compiled only when a component asks for it, so it costs no RAM or flash for listeners that never
+turn peers away. Call `socket.require_tcp_listener_reject()` from the component's `to_code` (it also pulls in the
+listener). Without it `poll()` ignores the message and the newcomer stays in the backlog.
+
+The message is a `ProgmemStr` (a flash string): wrap literals with `ESPHOME_F(...)`. The listener
+keeps the pointer and reads it from flash across polls until the message has drained, so a pointer to a
+temporary buffer is invalid.
+
+Rejecting a busy peer needs a second socket: the listener accepts the newcomer to send the message while the first
+connection is still open. A single-peer server that turns peers away must reserve that extra socket, for example
+`socket.consume_sockets(1, "my_component")` in its config validator, or an automatically sized pool can be full and
+the message never sent.
+
 `uart_tcp` is the first caller; `tcp_uart`'s server role (esphome#20026) follows. A server role calls
 `require_tcp_listener()` and, for a non-empty `allowed_ips`, `add_ipv4_allow`. An empty or omitted list does
 not compile the allow list, and every peer is accepted.
@@ -43,6 +65,7 @@ CONFIG_SCHEMA = cv.All(
         default_type="client",
         lower=True,
     ),
+    # A server that rejects busy peers also needs socket.consume_sockets(1, "my_component").
     socket.consume_role_sockets("my_component"),
 )
 
@@ -52,6 +75,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     if config[CONF_ROLE] == "server":
         socket.require_tcp_listener()
+        socket.require_tcp_listener_reject()
         cg.add(var.set_server(True))
         socket.add_ipv4_allow(var.set_allow, config.get(CONF_ALLOWED_IPS), config[CONF_ID])
     else:
@@ -103,7 +127,8 @@ void loop() override {
 }
 ```
 
-A rejected peer is closed without being adopted, and the warning is logged at most once every 5 seconds.
+A rejected peer is closed without being adopted, and the warning is logged at most once every 5 seconds. A busy
+peer turned away by `poll()`'s message is logged the same way, as `Rejected a second peer`.
 Call the listener's `dump_config()` from the component's own `dump_config()`; it prints one line per
 allowed network. `EAGAIN`, `EWOULDBLOCK`, `ECONNABORTED` and `EINTR` from
 `accept()` are ignored. Running out of sockets or memory (`ENFILE`, `EMFILE`, `ENOBUFS`, `ENOMEM`) is not logged and
@@ -118,6 +143,8 @@ the links, and returns true when a connection waits. Call `accept(link)`
 right after `poll_listen()` returned true. It returns the accepted socket, or `nullptr` when none was waiting, the
 allow list rejected the peer or the accept failed. A listener error closes the listen socket as above, and
 `poll_listen()` reopens it after `link`'s reconnect interval. The caller picks the link that adopts the socket.
+`accept()` takes an optional second argument; pass `false` to skip the `Client connected from …` line, which the
+reject path uses so a peer that is about to be turned away is not logged as connected.
 
 ```cpp
 if (this->listener_.poll_listen(this->links_[0], this->links_.size())) {

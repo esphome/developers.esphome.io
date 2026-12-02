@@ -74,7 +74,8 @@ uint8_t WiFiComponent::get_connect_attempts() const;
 ```
 
 It returns the number of connection attempts started since `set_sta()` last replaced the networks. `set_sta()` resets
-it to 0, each attempt adds one, and the count stops at 255. `add_sta()` and `clear_sta()` do not reset it.
+it to 0, each attempt adds one, and the count stops at 255. `add_sta()` and `clear_sta()` do not reset it. An attempt
+the platform refuses to start is not counted: a connected Realtek device refuses the first one at once.
 
 It counts attempts, not failures: the retry logic also runs its failure path on passes that start no attempt, so a
 failure count would go up without a new try at the credentials. When a third attempt starts, the first two have

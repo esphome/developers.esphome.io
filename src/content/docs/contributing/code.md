@@ -851,95 +851,85 @@ managing user expectations. This section covers both C++ and Python APIs, and ho
 
 ### What is Considered Public C++ API?
 
-ESPHome distinguishes between different scopes of what constitutes the public C++ API:
+"Documented" means documented on [esphome.io](https://esphome.io) or
+[developers.esphome.io](https://developers.esphome.io). A comment, docstring or Doxygen note in the source code does
+not make a member documented.
 
-#### For Components
+#### Core and Base Entity Classes
 
-For individual components (sensors, switches, displays, etc.), **only features documented in the user-facing
-documentation at [esphome.io](https://esphome.io)** are considered part of the public C++ API.
+For core functionality (anything in `esphome/core/`) and the base entity classes (`Component`, `EntityBase`, `Sensor`,
+`BinarySensor`, `Switch`, etc.), **every `public` C++ member is public API**. Many external components inherit from
+or call these classes, so they form the contract everything else builds on.
 
-- **Public API**: Any method, property, or behavior that is documented in the component's documentation page
-- **Internal Implementation**: Everything else, even if technically `public` in C++
+- **Public API**: every `public` method or member in `esphome/core/` and the base entity classes
+- **Internal Implementation**: `protected` and `private` members
 
-**Why the distinction?** Many C++ members are marked `public` purely for technical reasons—typically so Python code
-generation can access them. These are implementation details, not stable interfaces.
+The platform components count as core: `esp32`, `esp8266`, `rp2`, `libretiny` (with `bk72xx`, `rtl87xx` and
+`ln882x`), `nrf52`, `zephyr` and `host`. Every other component builds on them, so their `public` C++ members and the
+Python helpers other components call (such as `esp32.add_idf_sdkconfig_option()`) are public API, documented or not.
+A new helper in core or a platform component that other components call is new public API: add it in its own PR,
+shaped so every existing site doing the same thing can use it, and convert those sites in a follow-up PR. A helper a
+component uses only inside itself is not covered.
 
-> [!NOTE]
-> **Component Example**
->
-> ```cpp
-> // In a sensor component
-> class MySensorComponent : public PollingComponent, public sensor::Sensor {
->  public:
->   void set_update_interval(uint32_t interval);  // Documented in esphome.io - PUBLIC API
->   void set_internal_buffer_size(size_t size);   // Not documented - INTERNAL, may change
->
->  protected:
->   size_t buffer_size_{256};  // Internal implementation detail
-> };
-> ```
->
-> If `set_update_interval` is documented on esphome.io, changing its signature is a breaking change. However,
-> `set_internal_buffer_size` can be changed or removed freely since it's not documented.
+Changing or removing one needs a 6-month `ESPDEPRECATED` window, or, when a clean break is unavoidable, a
+**Developer breaking change** with a migration note in the PR description.
 
-#### For Core, Base Entity Classes, and Components with Global Accessors
+#### Components, Including Those With a Global Accessor
 
-For core functionality (anything in `esphome/core/`), base entity classes (like `Component`, `Sensor`, `BinarySensor`,
-`Switch`, etc.), and components accessible via global accessors, **all `public` C++ members are considered part of the
-public API**.
+For individual components (sensors, switches, displays, etc.), **only documented members are public API**. This
+includes components that expose a global accessor (`global_wifi_component`, `global_api_server`,
+`global_preferences`, ...): being reachable through a global pointer does not make a member stable.
 
-- **Public API**: Any `public` method or member in:
-  - Core classes (`esphome/core/` directory)
-  - Base entity classes
-  - Components with global accessors (e.g., `global_api_server`, `global_preferences`, `global_voice_assistant`,
-    `global_bluetooth_proxy`)
-- **Internal Implementation**: `protected` and `private` members (including in components with global accessors)
-- **Exception**: Methods that are exclusively called by Python codegen (typically configuration setters) are not public
-  API, even if marked `public` in components with global accessors
-
-This stricter definition exists because:
-
-- These classes form the foundation that all components build upon
-- Many users create external components that inherit from or interact with these base classes
-- Global accessors explicitly expose components for use by other components, making them part of the public contract
+- **Public API**: methods, actions and behavior documented on esphome.io or developers.esphome.io. Changing one is a
+  breaking change.
+- **Undocumented API**: every other `public` member that is meant to be called at run time, by lambdas, other
+  components or helper classes. It may change or be removed with the **Undocumented C++ API change** box ticked;
+  no deprecation is required.
+- **Code generation only**: a `public` member that exists solely for code generation to call (a configuration setter
+  that `to_code` emits) and is not meant to be called at run time. Changing it needs neither box.
+- **Internal Implementation**: `protected` and `private` members.
 
 > [!NOTE]
-> **Core and Global Accessor Examples**
+> **Example**
 >
 > ```cpp
-> // In esphome/core/component.h
-> class Component {
+> // In esphome/components/wifi/wifi_component.h
+> class WiFiComponent : public Component {
 >  public:
->   virtual void setup();           // PUBLIC API - cannot change signature
->   virtual void loop();            // PUBLIC API - cannot change signature
->   void set_timeout(/* ... */);    // PUBLIC API - cannot change signature
+>   bool is_connected() const;          // PUBLIC API - documented on the esphome.io wifi page
+>   bool is_ap_active() const;          // PUBLIC API - documented on the esphome.io wifi page
+>   void set_sta(const WiFiAP &ap);     // PUBLIC API - documented on developers.esphome.io (wifi)
+>   void start_scanning();              // UNDOCUMENTED - may change with the checkbox ticked
+>   void set_reboot_timeout(uint32_t);  // CODE GENERATION ONLY - no box needed
 >
 >  protected:
->   CallbackManager<void()> *defer_;  // INTERNAL - can change
+>   bool connected_;                    // INTERNAL - can change
 > };
 >
-> // In esphome/components/api/api_server.h
-> class APIServer : public Component {
->  public:
->   void send_log_message(/* ... */);      // PUBLIC API - used via global_api_server
->   bool is_connected();                   // PUBLIC API - used via global_api_server
->   void set_port(uint16_t port);          // INTERNAL - only called by Python codegen
->
->  protected:
->   uint16_t port_;                        // INTERNAL - can change
-> };
->
-> extern APIServer *global_api_server;  // Global accessor exposes this component
+> extern WiFiComponent *global_wifi_component;
 > ```
 >
-> Any change to the `public` methods in `Component` or public methods like `send_log_message()` in `APIServer`
-> is a breaking change because external components access these via global accessors. However, `set_port()` is
-> only called by Python codegen, so it can be changed.
+> Changing `is_connected()` is a breaking change, because lambdas on esphome.io call it as
+> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`, and so is changing `set_sta()`,
+> which the wifi page on this site documents. `start_scanning()` is documented on neither site, so a PR may change it
+> by ticking **Undocumented C++ API change**. `set_reboot_timeout()` is only called by code
+> generation, so changing it needs neither box.
+
+#### Which PR Template Box to Tick
+
+- **Developer breaking change**: a change to public API as defined above, including marking a class `final` (see
+  [Marking leaf classes as `final`](#marking-leaf-classes-as-final)). Not for build changes that leave every
+  documented call working.
+- **Undocumented C++ API change**: a change to an undocumented `public` member that lambda users or external
+  components may depend on. Not for `protected` or `private` members, or for pure additions.
+- Code that has not been in a release yet needs neither box, and neither does a member only code generation calls.
+- A change to a documented member also updates its esphome.io or developers.esphome.io page in the same release, so
+  published examples keep compiling.
 
 ### What Constitutes a C++ Breaking Change?
 
-A breaking change is any modification that could cause existing external components to stop compiling or behaving
-correctly. Breaking changes must be:
+A breaking change is any change to public API (see above) that could cause existing external components or
+configurations to stop compiling or behaving correctly. Breaking changes must be:
 
 1. **Documented** in the PR description (which generates release notes)
 1. **Justified** with clear reasoning for why the change is necessary
@@ -947,19 +937,20 @@ correctly. Breaking changes must be:
 
 #### C++ Breaking Changes Include
 
-- Changing the signature of a documented/public method
-- Removing a documented public method
+- Changing the signature of a documented method, or of a `public` method in core, a platform component or a base
+  entity class
+- Removing a documented method, or a `public` method from core, a platform component or a base entity class
 - Changing the behavior of a documented feature in an incompatible way
-- Renaming public classes or methods from core/base entity classes
+- Renaming public classes or methods from core, platform components or base entity classes
 - Changing virtual method signatures that components override
-- Removing public methods from core/base entity classes
-- Changing the inheritance hierarchy of core/base classes
+- Changing the inheritance hierarchy of core, platform component or base classes
 
 #### Not C++ Breaking Changes
 
 - Refactoring internal implementation details
 - Changing `protected` or `private` members
-- Removing undocumented public methods from components (though a deprecation notice is courteous)
+- Changing or removing undocumented `public` members of a component other than a platform component, including one
+  with a global accessor (tick **Undocumented C++ API change** instead)
 - Adding new public methods (as long as they don't conflict with existing usage)
 - Adding new optional parameters with default values
 - Adding new virtual methods with default implementations
@@ -969,10 +960,11 @@ correctly. Breaking changes must be:
 > [!WARNING]
 > **Use at Your Own Risk**
 >
-> Users are free to use any `public` C++ method in their external components, but only documented APIs are guaranteed
-> to remain stable. Undocumented public methods in components may change or be removed at any time without notice.
+> Users are free to call any `public` C++ method from lambdas and external components, but only documented methods
+> are guaranteed to stay stable. Undocumented `public` methods of a component, including one reached through a global
+> accessor, may change or be removed in any release.
 >
-> For core and base entity classes, all `public` members are considered stable API.
+> For core, the platform components and base entity classes, all `public` members are considered stable API.
 
 ### C++ Deprecation Process
 
@@ -1174,7 +1166,7 @@ is identical, only the dump and editor presentation change.
 Unlike C++, most Python code in ESPHome is **internal implementation** unless explicitly documented:
 
 - **Public API**: Only functions and classes documented in developer documentation or explicitly intended for use by
-  external components
+  external components, plus the helpers of `esphome/core/` and the platform components that other components call
 - **Internal Implementation**: All other Python code, even if not prefixed with underscore
 
 > [!NOTE]
@@ -1216,6 +1208,8 @@ to stop working.
 - Removing a platform or component
 - Changing the generated C++ code in ways that break documented C++ API
 - Changing configuration inheritance (e.g., removing schema extensions)
+- Removing, renaming or changing the signature of a public Python function or class (see
+  [Python Functions and Classes](#python-functions-and-classes))
 
 #### Not Python Breaking Changes
 
@@ -1231,10 +1225,9 @@ to stop working.
 > [!WARNING]
 > **External Components**
 >
-> External components that rely on ESPHome's Python implementation may break between releases. Only documented
-> configuration schemas are guaranteed stable. Python code in `esphome/core/` that is actively used by existing core
-> components is considered stable API. Python code that is not called by any core component is internal implementation
-> and may change at any time.
+> External components that rely on ESPHome's Python implementation may break between releases. Documented
+> configuration schemas, documented Python API and the helpers of `esphome/core/` and the platform components that
+> other components call are stable API. Other Python code is internal implementation and may change at any time.
 
 ### Python Deprecation Process
 

@@ -129,7 +129,8 @@ from esphome.components.logger import request_console
 
 async def to_code(config):
     ...
-    request_console()
+    # Bytes that may arrive before the component reads them; the largest request wins
+    request_console(128)
 ```
 
 That compiles in two methods on `logger::global_logger`, which bypass log formatting:

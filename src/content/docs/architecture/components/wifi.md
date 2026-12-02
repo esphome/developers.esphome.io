@@ -64,6 +64,49 @@ or `wifi.configure`. Nothing tells the component when that happens, so it has to
 networks back.
 `WIFI_NETWORK_COUNT` is the size of the list: the YAML networks plus every request, at least one.
 
+## Connection attempts
+
+A component that provisions new credentials with `set_sta()` (Improv, for example) can tell early that they do not
+work by counting the connection attempts made with them:
+
+```cpp
+uint8_t WiFiComponent::get_connect_attempts() const;
+```
+
+It returns the number of connection attempts started since `set_sta()` last replaced the networks. `set_sta()` resets
+it to 0, each attempt adds one, and the count stops at 255. `add_sta()` and `clear_sta()` do not reset it. An attempt
+the platform refuses to start is not counted: a connected Realtek device refuses the first one at once.
+
+It counts attempts, not failures: the retry logic also runs its failure path on passes that start no attempt, so a
+failure count would go up without a new try at the credentials. When a third attempt starts, the first two have
+failed. This is what `improv_serial` does while it provisions, checking for a connection first so that one made in
+the same loop pass wins:
+
+```cpp
+// One failed attempt can be a busy access point or the first try at a hidden network
+static constexpr uint8_t WIFI_CONNECT_ATTEMPT_LIMIT = 2;
+
+void MyProvisioner::loop() {
+  auto *wifi = wifi::global_wifi_component;
+  if (wifi == nullptr || !this->provisioning_)
+    return;
+  // A device that was already online can still be on its old network, so check the SSID too
+  char ssid_buf[wifi::SSID_BUFFER_SIZE];
+  if (wifi->is_connected() && strcmp(wifi->wifi_ssid_to(ssid_buf), this->requested_ssid_) == 0) {
+    this->report_success_();  // clears provisioning_
+    return;
+  }
+  if (wifi->get_connect_attempts() > WIFI_CONNECT_ATTEMPT_LIMIT) {
+    this->report_failure_();  // clears provisioning_
+    // Stop retrying the credentials that did not work
+    wifi->clear_sta();
+  }
+}
+```
+
+Keep a timeout as well, in case an attempt never ends.
+`get_connect_attempts()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23702).
+
 ## Roaming suppression
 
 With `post_connect_roaming` enabled (the default), the `wifi` component scans for a better access point from time to

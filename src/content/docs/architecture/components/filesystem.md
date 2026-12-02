@@ -30,7 +30,7 @@ async def to_code(config: ConfigType) -> None:
 - `filesystem_schema()` gives the `id`, `storage_id`, `max_open_files`, `max_open_dirs`, `format_if_mount_failed` and
   the component options; extend it with the platform's own.
 - `new_filesystem()` creates the variable with the block device as its first constructor argument, followed by any
-  extra arguments passed to it, and sets the pool sizes.
+  extra arguments passed to it, and sets the pool sizes. It refuses a second filesystem on the same block device.
 - Call `cg.register_component()` from the platform's own `to_code()`, as for a storage platform.
 
 ## The filesystem
@@ -105,7 +105,8 @@ Handles opened on earlier media fail with `FS_ERROR_CLOSED` once the media chang
 open opens it again when `if (!file)` is true or a call fails that way. `on_shutdown()` closes every handle still open,
 so the data written reaches the media before a restart. Calls after `on_shutdown()` return `FS_ERROR_BUSY`.
 
-Every call must come from the main loop. A call from a log callback while the filesystem mounts or formats returns
-`FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of that operation. `unmount()` returns the first error
+Every call must come from the main loop. A call made from a log callback during another call on the same filesystem,
+including a call on a `File` or `Dir`, returns `FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of
+that call. A `close()` refused this way keeps the handle open. `unmount()` returns the first error
 from closing the open handles. A call can take hundreds of milliseconds on an SD card, and `format()` or `space()`
 several seconds on a large one, so spread large transfers over several loop passes.

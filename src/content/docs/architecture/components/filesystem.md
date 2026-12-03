@@ -20,6 +20,7 @@ my_fs_ns = cg.esphome_ns.namespace("my_fs")
 MyFs = my_fs_ns.class_("MyFs", filesystem.Filesystem)
 
 CONFIG_SCHEMA = filesystem.filesystem_schema(MyFs)
+FINAL_VALIDATE_SCHEMA = filesystem.final_validate_filesystem
 
 
 async def to_code(config: ConfigType) -> None:
@@ -30,7 +31,9 @@ async def to_code(config: ConfigType) -> None:
 - `filesystem_schema()` gives the `id`, `storage_id`, `max_open_files`, `max_open_dirs`, `format_if_mount_failed` and
   the component options; extend it with the platform's own.
 - `new_filesystem()` creates the variable with the block device as its first constructor argument, followed by any
-  extra arguments passed to it, and sets the pool sizes. It refuses a second filesystem on the same block device.
+  extra arguments passed to it, and sets the pool sizes.
+- `final_validate_filesystem()` refuses a second filesystem on the same block device; set it as the platform's
+  `FINAL_VALIDATE_SCHEMA`.
 - Call `cg.register_component()` from the platform's own `to_code()`, as for a storage platform.
 
 ## The filesystem
@@ -107,6 +110,7 @@ so the data written reaches the media before a restart. Calls after `on_shutdown
 
 Every call must come from the main loop. A call made from a log callback during another call on the same filesystem,
 including a call on a `File` or `Dir`, returns `FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of
-that call. A `close()` refused this way keeps the handle open. `unmount()` returns the first error
+that call. A `close()` refused this way keeps the handle open, and a handle destroyed or reassigned during the call is
+closed when that call returns. `unmount()` returns the first error
 from closing the open handles. A call can take hundreds of milliseconds on an SD card, and `format()` or `space()`
 several seconds on a large one, so spread large transfers over several loop passes.

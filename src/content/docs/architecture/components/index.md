@@ -60,9 +60,7 @@ CONFIG_SCHEMA = cv.Schema({
 })
 
 async def to_code(config):
-    var = cg.new_Pvariable(config[CONF_ID])
-
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 
     cg.add(var.set_foo(config[CONF_FOO]))
     if bar := config.get(CONF_BAR):
@@ -192,22 +190,26 @@ object for this instance of this component and uses it to determine exactly what
 object as required/specified.
 
 ```python
-var = cg.new_Pvariable(config[CONF_ID])
+var = await cg.new_component(config)
 ```
 
 `var` becomes a special object that represents the actual C++ object that will be generated. The `CONF_ID` that
 represents the above `cv.GenerateID()` contains both the `id` string and the class name of the component -- in our
-example, this is `ExampleComponent`. Subsequent arguments to `new_Pvariable` are arguments that can be passed to the
-constructor of the class.
+example, this is `ExampleComponent`.
 
-```python
-await cg.register_component(var, config)
-```
+`cg.new_component()` does two things. It creates the object with `cg.new_Pvariable(config[CONF_ID])`, which places it
+in static memory instead of on the heap, and it calls `cg.register_component(var, config)`, which generates
+`App.register_component(var)` in C++ so that the component's `setup`, `loop` and/or `update` methods are called
+correctly. Any further arguments go to the constructor, for example `await cg.new_component(config, parent)`. Template
+arguments go first, as with `cg.new_Pvariable()`: `await cg.new_component(config, template_args, parent)`.
 
-This line generates `App.register_component(var)` in C++ which registers the component so that its `setup`, `loop`
-and/or `update` methods are called correctly.
+Create every registered component this way, or with `cg.new_Pvariable()` followed by `cg.register_component()`. Do
+not create a component some other way and then register it, and do not inherit `Component` through a `virtual` base
+class: the component list is moving into a table built when the firmware is compiled (esphome/esphome#23779), which
+needs each component in static memory with a plain `Component` base. `cg.new_component()` is available in ESPHome
+2027.1.0 and later (esphome/esphome#23782).
 
-For a component on a bus, these two calls and the bus registration are replaced by one helper:
+For a component on a bus, a matching helper creates and registers the component and also registers it on the bus:
 `i2c.new_i2c_component()`, `uart.new_uart_component()`, `spi.new_spi_component()`,
 `modbus.new_modbus_client_component()`, `ble_device_base.new_ble_device_component()` or
 `ble_client.new_ble_node_component()`.

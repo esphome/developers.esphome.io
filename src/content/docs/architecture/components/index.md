@@ -201,7 +201,9 @@ example, this is `ExampleComponent`.
 in static memory instead of on the heap, and it calls `cg.register_component(var, config)`, which generates
 `App.register_component(var)` in C++ so that the component's `setup`, `loop` and/or `update` methods are called
 correctly. Any further arguments go to the constructor, for example `await cg.new_component(config, parent)`. Template
-arguments go first, as with `cg.new_Pvariable()`: `await cg.new_component(config, template_args, parent)`.
+arguments go first, as with `cg.new_Pvariable()`: `await cg.new_component(config, template_args, parent)`. When the
+component's ID is under another key, name it with `id_key`, for example a light output declared under
+`CONF_OUTPUT_ID`: `await cg.new_component(config, id_key=CONF_OUTPUT_ID)`.
 
 Create every registered component this way, or with `cg.new_Pvariable()` followed by `cg.register_component()`. Do
 not create a component some other way and then register it, and do not inherit `Component` through a `virtual` base

@@ -517,9 +517,24 @@ call = parent_ref(attr).set_sensor_state(cg.TemplateArguments(cg.float_), state)
 sensor.register_value_listener(entity, call)
 ```
 
-Each entry gets the published value; order among listeners on one entity is not part of the contract. A block is live
-from the end of the generated setup, so a listener that needs its own component set up returns early until
-`this->is_ready()`.
+Each entry gets the published value. A block is live from the end of the generated setup, so a listener that needs its
+own component set up returns early until `this->is_ready()`.
+
+Listeners run in the order they had when they were runtime callbacks. Entries registered without `setup_of` run first,
+in the order generated code added them. A listener that used to be added in a component's `setup()` passes that
+component as `setup_of`, and `setup_priority` when its `get_setup_priority()` is not `DATA`; these run after the others,
+by falling setup priority (a YAML `setup_priority` wins), then in component registration order, the order `setup()`
+calls run in. `setup_priority` without `setup_of` is an error. Callbacks a `setup()` still adds at run time run after
+the whole block.
+
+```python
+register_state_listener(
+    var,
+    method=(mqtt_, mqtt.MQTTSwitchComponent, "on_switch_state"),
+    setup_of=mqtt_,
+    setup_priority=mqtt.SETUP_PRIORITY,
+)
+```
 
 #### C++
 

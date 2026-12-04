@@ -521,8 +521,8 @@ class Switch : public EntityBase {
 ```
 
 `add_on_state_callback()` keeps working: the first runtime add on an entity copies its flash entries into a heap block,
-so RAM is never more than with runtime registration alone, and builds where nothing registers at run time do not link
-that code. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners` and
+so RAM is never more than with runtime registration alone. Callbacks that generated code registers before the blocks
+are installed (from an external component's `to_code` or a setter it calls) are kept the same way. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners` and
 `register_*_listener()`, with no `add_on_*_callback()` method.
 
 ### When to use which method

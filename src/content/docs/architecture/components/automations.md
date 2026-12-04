@@ -499,15 +499,11 @@ A component that follows an entity adds a member function of its own from `to_co
 
 ```python
 source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
-switch.register_state_listener(
-    source, method=(var, CopySwitch, "on_source_state"), stage=switch.STATE_LISTENERS.SETUP
-)
+switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state"))
 ```
 
-Listeners run in this order, as their callbacks did when they were registered at run time: automations, then listeners
-added from `to_code` (`MAIN`), then `SETUP` listeners, the ones that used to register in a component's `setup()`, by
-setup priority. The block is live from the end of the generated setup, so a `SETUP` listener returns early until
-`this->is_ready()`.
+A block runs its entries in the order code generation adds them, each with the published value. It is live from the end
+of the generated setup, so a listener that needs its own component set up returns early until `this->is_ready()`.
 
 #### C++
 

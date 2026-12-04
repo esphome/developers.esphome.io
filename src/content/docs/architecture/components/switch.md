@@ -131,6 +131,10 @@ A few important details:
 
 - `state`: the current reported state.
 - `publish_state(bool)`: report a new state to the front-end (applies inversion, stores `state`, fires callbacks).
+- `add_on_state_callback(F &&callback)`: register a `void(bool)` callback that runs on every state change.
+- `switch.register_state_listener(switch, method=(var, Class, "name"))` (Python, in `to_code`): the same for a
+  listener known at build time, kept in flash with no RAM; the method gets the new state (see
+  [Automations](/architecture/components/automations/#entity-automations-and-listeners-in-flash)).
 - `LOG_SWITCH(prefix, type, obj)`: a convenience macro for `dump_config()` that logs the switch in the standard format.
 
 ## Exposing multiple switches from one component

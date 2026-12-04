@@ -475,7 +475,8 @@ allocated for them, and the entity calls the list exactly as before:
 // Generated: one block per entity with listeners, installed once at the end of the generated setup
 ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
     {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
-     {{&esphome::callback_method_thunk<&copy::CopySwitch::on_source_state, bool>, ::the_copy}}}};
+     {{&esphome::callback_method_thunk<copy::CopySwitch, &copy::CopySwitch::on_source_state, bool>,
+       static_cast<copy::CopySwitch *>(::the_copy)}}}};
 esphome::callback_blocks_install(&esphome__listener_blocks, 1);
 ```
 
@@ -502,8 +503,9 @@ source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
 switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state"))
 ```
 
-A block runs its entries in the order code generation adds them, each with the published value. It is live from the end
-of the generated setup, so a listener that needs its own component set up returns early until `this->is_ready()`.
+Each entry gets the published value; order among listeners on one entity is not part of the contract. A block is live
+from the end of the generated setup, so a listener that needs its own component set up returns early until
+`this->is_ready()`.
 
 #### C++
 

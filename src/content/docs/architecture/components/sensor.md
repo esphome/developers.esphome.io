@@ -508,8 +508,9 @@ async def to_code(config):
 The source's flash listener block calls the entity's `publish_state()` (see
 [Automations](/architecture/components/automations/#entity-automations-and-listeners-in-flash)), so the entity keeps no
 source pointer, no `Component` part and no slot in the component list, and nothing is allocated. It sees every state the
-source publishes once the generated setup is done. `text_sensor.follow_text_sensor()` does the same for text sensors,
-and any source with a `const std::string &` state callback.
+source publishes once the generated setup is done. Any other source with the same `float` state callback, such as a
+`number::Number`, still works through its `add_on_state_callback`. `text_sensor.follow_text_sensor()` does the same for
+text sensors and any source with a `const std::string &` state callback.
 
 For a hub or a source with a different callback, describe the callback with `FollowEntity` from
 `esphome.core.entity_helpers`: the method name, its parameters and the value to publish. Arguments after the source

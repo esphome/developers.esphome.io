@@ -493,9 +493,6 @@ STATE_DISPATCH = cg.EntityDispatch(
     [(cg.bool_, "state")],
     define="USE_SWITCH_STATE_DISPATCH",
 )
-# The new state, for the call given to register_state_listener()
-STATE = STATE_DISPATCH.param("state")
-
 
 def register_state_listener(switch: MockObj, call: Expression) -> None:
     STATE_DISPATCH.add(switch, call)
@@ -513,15 +510,18 @@ _CALLBACK_AUTOMATIONS = (
 describe its filter with `params`, `forward` and `when`, and the callback's parameter types must match the
 function's; code generation reports a mismatch.
 
-A component that follows an entity adds its call from `to_code`, built with `parent_ref` and the dispatch's
-parameters:
+A component that follows an entity adds its call from `to_code`, built with `parent_ref`. A call that mirrors the
+entity passes the entity's current state rather than the dispatch's parameter, so a change that another call in the
+block makes meanwhile is not undone:
 
 ```python
 source = await cg.get_variable(config[CONF_SOURCE_ID])
-switch.register_state_listener(source, parent_ref(var).publish_state(switch.STATE))
+switch.register_state_listener(source, parent_ref(var).publish_state(parent_ref(source).state))
 ```
 
-The calls in an entity's block run in the order code generation adds them, so do not rely on their order.
+The calls in an entity's block run in the order code generation adds them, so do not rely on their order. They run
+from boot, before the components' `setup()`, so a listener that needs its component set up returns early until
+`this->is_ready()`.
 
 #### C++
 
@@ -536,7 +536,8 @@ void switch_state_dispatch(Switch *s, bool state);
 void Switch::publish_state(bool state) {
   // ...
 #ifdef USE_SWITCH_STATE_DISPATCH
-  switch_state_dispatch(this, new_state);
+  if (this->has_dispatch_calls_())  // set by code generation only for switches with a block
+    switch_state_dispatch(this, new_state);
 #endif
   this->state_callback_.call(new_state);
 }

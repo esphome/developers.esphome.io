@@ -464,6 +464,92 @@ Prefer a callback (above) when the parent already has a callback list for the ev
 
 When each automation needs its own stored value next to it, such as a threshold the hub compares against, build the automations one at a time with `automation.new_automation(args, conf)` and pass each one to the hub's own setter with that value. It returns the `Automation<args>` with its actions and no trigger.
 
+### Entity automations and listeners in one generated function
+
+Use this for an entity type whose automations and listeners are all known at build time, such as a button's
+`on_press` or a switch's `on_state`. Code generation writes one function per entity type with an
+`if (entity == ::id) { ...; return; }` block for each entity that has something to run, so an entity holds no
+callback list for them and they use no RAM or heap:
+
+```cpp
+void esphome::switch_::switch_state_dispatch(switch_::Switch *esphome__entity, bool esphome__arg_state) {
+  if (esphome__entity == ::relay) {
+    ::mqtt_mqttswitchcomponent_id->on_switch_state(esphome__arg_state);
+    esphome__automation_id__fn(esphome__arg_state);
+    return;
+  }
+}
+```
+
+#### Python
+
+Declare the function once with `cg.EntityDispatch`, point the automation entries at it with `dispatch=`, and give
+other components a `register_*_listener()` wrapper:
+
+```python
+STATE_DISPATCH = cg.EntityDispatch(
+    "esphome::switch_::switch_state_dispatch",
+    Switch,
+    [(cg.bool_, "state")],
+    define="USE_SWITCH_STATE_DISPATCH",
+)
+# The new state, for the call given to register_state_listener()
+STATE = STATE_DISPATCH.param("state")
+
+
+def register_state_listener(switch: MockObj, call: Expression) -> None:
+    STATE_DISPATCH.add(switch, call)
+
+
+_CALLBACK_AUTOMATIONS = (
+    automation.CallbackAutomation(CONF_ON_STATE, args=[(bool, "x")], dispatch=STATE_DISPATCH),
+    automation.CallbackAutomation(
+        CONF_ON_TURN_ON, forwarder=automation.TriggerOnTrueForwarder, dispatch=STATE_DISPATCH
+    ),
+)
+```
+
+`TriggerOnTrueForwarder` and `TriggerOnFalseForwarder` keep their filter on this path. A custom forwarder must also
+describe its filter with `params`, `forward` and `when`, and the callback's parameter types must match the
+function's; code generation reports a mismatch.
+
+A component that follows an entity adds its call from `to_code`, built with `parent_ref` and the dispatch's
+parameters:
+
+```python
+source = await cg.get_variable(config[CONF_SOURCE_ID])
+switch.register_state_listener(source, parent_ref(var).publish_state(switch.STATE))
+```
+
+The calls in an entity's block run in the order code generation adds them, so do not rely on their order.
+
+#### C++
+
+Declare the generated function under the define, add the define to `esphome/core/defines.h`, and call it where the
+entity fires:
+
+```cpp
+#ifdef USE_SWITCH_STATE_DISPATCH
+void switch_state_dispatch(Switch *s, bool state);
+#endif
+
+void Switch::publish_state(bool state) {
+  // ...
+#ifdef USE_SWITCH_STATE_DISPATCH
+  switch_state_dispatch(this, new_state);
+#endif
+  this->state_callback_.call(new_state);
+}
+```
+
+Existing entity types keep their `add_on_*_callback()` method for lambdas and external components, on a
+`LazyCallbackManager`, which is a null pointer and allocates nothing unless something registers. A **new** entity
+type has no existing callers, so it gets only the dispatch function and `register_*_listener()`, with no callback
+method or member: each entity then uses only the RAM it needs.
+
+C++ unit tests and benchmarks have no code generation, so they define the dispatch function themselves as a stand-in
+and add its define, as `tests/components/button/` does.
+
 ### When to use which method
 
 | Scenario | Method | Example |
@@ -476,6 +562,7 @@ When each automation needs its own stored value next to it, such as a threshold 
 | Registration takes extra arguments | `build_trigger_callback` | [`mqtt on_message`](https://github.com/esphome/esphome/blob/dev/esphome/components/mqtt/__init__.py) -- the component passes the lambda to `subscribe(topic, callback, qos)`, filtered on the configured payload |
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
+| An entity type's automations and listeners, all known at build time | `cg.EntityDispatch` | `switch on_state` -- one generated `switch_state_dispatch()` with a block per switch ([esphome/esphome#23815](https://github.com/esphome/esphome/pull/23815), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
 | Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |

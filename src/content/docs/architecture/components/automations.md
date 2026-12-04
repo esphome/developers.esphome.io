@@ -513,7 +513,7 @@ The entity keeps its `LazyCallbackManager` member and lets the generated `setup(
 
 ```cpp
 class Switch : public EntityBase {
-  friend void ::setup();
+  ESPHOME_FRIEND_GENERATED_SETUP;  // friend void ::setup() and ::original_setup()
   ...
  protected:
   LazyCallbackManager<void(bool)> state_callback_{};

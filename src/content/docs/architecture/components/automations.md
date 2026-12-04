@@ -464,92 +464,68 @@ Prefer a callback (above) when the parent already has a callback list for the ev
 
 When each automation needs its own stored value next to it, such as a threshold the hub compares against, build the automations one at a time with `automation.new_automation(args, conf)` and pass each one to the hub's own setter with that value. It returns the `Automation<args>` with its actions and no trigger.
 
-### Entity automations and listeners in one generated function
+### Entity automations and listeners in flash
 
-Use this for an entity type whose automations and listeners are all known at build time, such as a button's
-`on_press` or a switch's `on_state`. Code generation writes one function per entity type with an
-`if (entity == ::id) { ...; return; }` block for each entity that has something to run, so an entity holds no
-callback list for them and they use no RAM or heap:
+Use this for an entity type whose automations and listeners are known at build time, such as a button's `on_press`,
+a switch's `on_state` or a sensor's `on_value`. Code generation puts each entity's listeners into one constant block in
+flash and points the entity's existing `LazyCallbackManager` at it after every automation is built. Nothing is
+allocated for them, and the entity calls the list exactly as before:
 
 ```cpp
-void esphome::switch_::switch_state_dispatch(switch_::Switch *esphome__entity, bool esphome__arg_state) {
-  if (esphome__entity == ::relay) {
-    ::mqtt_mqttswitchcomponent_id->on_switch_state(esphome__arg_state);
-    esphome__automation_id__fn(esphome__arg_state);
-    return;
-  }
-}
+// Generated: one block per entity with listeners, installed once at the end of the generated setup
+ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
+    {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
+     {{&esphome::callback_method_thunk<&copy::CopySwitch::on_source_state, bool>, ::the_copy}}}};
+esphome::callback_blocks_install(&esphome__listener_blocks, 1);
 ```
 
 #### Python
 
-Declare the function once with `cg.EntityDispatch`, point the automation entries at it with `dispatch=`, and give
-other components a `register_*_listener()` wrapper:
+Declare the listeners once per manager with `cg.EntityListeners`, point the automation entries at them with
+`listeners=`, and give other components a `register_*_listener()` wrapper:
 
 ```python
-STATE_DISPATCH = cg.EntityDispatch(
-    "esphome::switch_::switch_state_dispatch",
-    Switch,
-    [(cg.bool_, "state")],
-    define="USE_SWITCH_STATE_DISPATCH",
-)
-
-def register_state_listener(switch: MockObj, call: Expression) -> None:
-    STATE_DISPATCH.add(switch, call)
-
+STATE_LISTENERS = cg.EntityListeners(Switch, "state_callback_", [(cg.bool_, "state")])
 
 _CALLBACK_AUTOMATIONS = (
-    automation.CallbackAutomation(CONF_ON_STATE, args=[(bool, "x")], dispatch=STATE_DISPATCH),
+    automation.CallbackAutomation(CONF_ON_STATE, args=[(bool, "x")], listeners=STATE_LISTENERS),
     automation.CallbackAutomation(
-        CONF_ON_TURN_ON, forwarder=automation.TriggerOnTrueForwarder, dispatch=STATE_DISPATCH
+        CONF_ON_TURN_ON, forwarder=automation.TriggerOnTrueForwarder, listeners=STATE_LISTENERS
     ),
 )
 ```
 
-`TriggerOnTrueForwarder` and `TriggerOnFalseForwarder` keep their filter on this path. A custom forwarder must also
-describe its filter with `params`, `forward` and `when`, and the callback's parameter types must match the
-function's; code generation reports a mismatch.
-
-A component that follows an entity adds its call from `to_code`, built with `parent_ref`. A call that mirrors the
-entity passes the entity's current state rather than the dispatch's parameter, so a change that another call in the
-block makes meanwhile is not undone:
+A component that follows an entity adds a member function of its own from `to_code`; it gets the published value:
 
 ```python
-source = await cg.get_variable(config[CONF_SOURCE_ID])
-switch.register_state_listener(source, parent_ref(var).publish_state(parent_ref(source).state))
+source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
+switch.register_state_listener(
+    source, method=(var, CopySwitch, "on_source_state"), stage=switch.STATE_LISTENERS.SETUP
+)
 ```
 
-The calls in an entity's block run in the order code generation adds them, so do not rely on their order. They run
-from boot, before the components' `setup()`, so a listener that needs its component set up returns early until
+Listeners run in this order, as their callbacks did when they were registered at run time: automations, then listeners
+added from `to_code` (`MAIN`), then `SETUP` listeners, the ones that used to register in a component's `setup()`, by
+setup priority. The block is live from the end of the generated setup, so a `SETUP` listener returns early until
 `this->is_ready()`.
 
 #### C++
 
-Declare the generated function under the define, add the define to `esphome/core/defines.h`, and call it where the
-entity fires:
+The entity keeps its `LazyCallbackManager` member and lets the generated `setup()` reach it:
 
 ```cpp
-#ifdef USE_SWITCH_STATE_DISPATCH
-void switch_state_dispatch(Switch *s, bool state);
-#endif
-
-void Switch::publish_state(bool state) {
-  // ...
-#ifdef USE_SWITCH_STATE_DISPATCH
-  if (this->has_dispatch_calls_())  // set by code generation only for switches with a block
-    switch_state_dispatch(this, new_state);
-#endif
-  this->state_callback_.call(new_state);
-}
+class Switch : public EntityBase {
+  friend void ::setup();
+  ...
+ protected:
+  LazyCallbackManager<void(bool)> state_callback_{};
+};
 ```
 
-Existing entity types keep their `add_on_*_callback()` method for lambdas and external components, on a
-`LazyCallbackManager`, which is a null pointer and allocates nothing unless something registers. A **new** entity
-type has no existing callers, so it gets only the dispatch function and `register_*_listener()`, with no callback
-method or member: each entity then uses only the RAM it needs.
-
-C++ unit tests and benchmarks have no code generation, so they define the dispatch function themselves as a stand-in
-and add its define, as `tests/components/button/` does.
+`add_on_state_callback()` keeps working: the first runtime add on an entity copies its flash entries into a heap block,
+so RAM is never more than with runtime registration alone, and builds where nothing registers at run time do not link
+that code. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners` and
+`register_*_listener()`, with no `add_on_*_callback()` method.
 
 ### When to use which method
 
@@ -563,7 +539,7 @@ and add its define, as `tests/components/button/` does.
 | Registration takes extra arguments | `build_trigger_callback` | [`mqtt on_message`](https://github.com/esphome/esphome/blob/dev/esphome/components/mqtt/__init__.py) -- the component passes the lambda to `subscribe(topic, callback, qos)`, filtered on the configured payload |
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
-| An entity type's automations and listeners, all known at build time | `cg.EntityDispatch` | `switch on_state` -- one generated `switch_state_dispatch()` with a block per switch ([esphome/esphome#23815](https://github.com/esphome/esphome/pull/23815), pending) |
+| An entity type's automations and listeners, all known at build time | `cg.EntityListeners` | `switch on_state` -- the switch's listeners in one block in flash ([esphome/esphome#23815](https://github.com/esphome/esphome/pull/23815), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
 | Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |

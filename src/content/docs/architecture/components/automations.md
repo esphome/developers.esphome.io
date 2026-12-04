@@ -472,7 +472,8 @@ flash and points the entity's existing `LazyCallbackManager` at it after every a
 allocated for them, and the entity calls the list exactly as before:
 
 ```cpp
-// Generated: one block per entity with listeners, installed once at the end of the generated setup
+// Generated (entity addresses shortened): one block per entity with listeners, installed once at the end of the
+// generated setup
 ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
     {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
      {{&esphome::callback_method_thunk<copy::CopySwitch, &copy::CopySwitch::on_source_state, bool>,
@@ -496,11 +497,24 @@ _CALLBACK_AUTOMATIONS = (
 )
 ```
 
+With `listeners=`, the only `forwarder` allowed is `TriggerOnTrueForwarder` or `TriggerOnFalseForwarder`; give any other
+filter as `params`, `forward` and `when`. `member_without=(define, member)` sends the listeners to another member when
+`define` is not set, as a sensor's `on_raw_value` uses `callback_` in builds without filters.
+
 A component that follows an entity adds a member function of its own from `to_code`; it gets the published value:
 
 ```python
 source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
 switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state"))
+```
+
+When the listener is not one member function taking the parameters as they are, pass a call built with
+`automation.parent_ref()` and the listener's `param()` instead; it runs from a shared generated function:
+
+```python
+state = sensor.VALUE_LISTENERS.param("state")
+call = parent_ref(attr).set_sensor_state(cg.TemplateArguments(cg.float_), state)
+sensor.register_value_listener(entity, call)
 ```
 
 Each entry gets the published value; order among listeners on one entity is not part of the contract. A block is live
@@ -521,9 +535,10 @@ class Switch : public EntityBase {
 ```
 
 `add_on_state_callback()` keeps working: the first runtime add on an entity copies its flash entries into a heap block,
-so RAM is never more than with runtime registration alone. Callbacks that generated code registers before the blocks
-are installed (from an external component's `to_code` or a setter it calls) are kept the same way. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners` and
-`register_*_listener()`, with no `add_on_*_callback()` method.
+so RAM is never more than with runtime registration alone. When generated code has already added callbacks before the
+blocks are installed (from an external component's `to_code` or a setter it calls), the install keeps them and copies
+the flash entries onto that list. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners`
+and `register_*_listener()`, with no `add_on_*_callback()` method.
 
 ### When to use which method
 

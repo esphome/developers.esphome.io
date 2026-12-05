@@ -505,7 +505,7 @@ A component that follows an entity adds a member function of its own from `to_co
 
 ```python
 source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
-switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state"))
+switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state"), follower=True)
 ```
 
 When the listener is not one member function taking the parameters as they are, pass a call built with
@@ -520,20 +520,17 @@ sensor.register_value_listener(entity, call)
 Each entry gets the published value. A block is live from the end of the generated setup, so a listener that needs its
 own component set up returns early until `this->is_ready()`.
 
-Listeners run in the order they had when they were runtime callbacks. Entries registered without `setup_of` run first,
-in the order generated code added them. A listener that used to be added in a component's `setup()` passes that
-component as `setup_of`, and `setup_priority` when its `get_setup_priority()` is not `DATA`; these run after the others,
-by falling setup priority (a YAML `setup_priority` wins), then in component registration order, the order `setup()`
-calls run in. `setup_priority` without `setup_of` is an error. Callbacks a `setup()` still adds at run time run after
-the whole block.
+Listeners run in two groups. First come the YAML automations and the other entries registered without `follower=True`,
+in the order code generation added them. Then come the entries registered with `follower=True`, in the order they were
+registered. That order is not otherwise defined, so a follower must not depend on running before or after another
+follower of the same entity. Pass `follower=True` for a listener that mirrors the entity, such as a copy entity or an
+MQTT companion, so it runs after the entity's automations. Callbacks a `setup()` still adds at run time run after the
+whole block.
+
+An MQTT companion registers through `mqtt.register_companion_listener()`, which passes `follower=True` for it:
 
 ```python
-register_state_listener(
-    var,
-    method=(mqtt_, mqtt.MQTTSwitchComponent, "on_switch_state"),
-    setup_of=mqtt_,
-    setup_priority=mqtt.COMPANION_SETUP_PRIORITY,
-)
+mqtt.register_companion_listener(STATE_LISTENERS, var, mqtt_, mqtt.MQTTSwitchComponent, "on_switch_state")
 ```
 
 #### C++

@@ -205,10 +205,10 @@ cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_range(
 Both bounds are inclusive; for an exclusive bound, keep `cv.All()` with `cv.Range()` and pass `min_included=False` or
 `max_included=False`. `cv.time_period_range()` is available in ESPHome 2027.1.0 and later (esphome/esphome#23905).
 
-Two shortcuts cover the common hardware limits. `cv.uint16_milliseconds(min=None)` is a positive time period in
-milliseconds that fits a `uint16_t` field (at most 65535ms), and `cv.uint32_microseconds(min=None)` is a positive time
-period in microseconds that fits a `uint32_t` (at most 4294967295us). `min` is a string with a unit or a `TimePeriod`,
-and may be left out:
+Three shortcuts cover the common hardware limits: a positive time period that fits the C++ field it is stored in.
+`cv.uint16_milliseconds(min=None)` allows at most 65535ms, `cv.uint16_seconds(min=None)` at most 65535s, and
+`cv.uint32_microseconds(min=None)` at most 4294967295us. `min` is a string with a unit or a `TimePeriod`, and may be
+left out:
 
 ```python
 # Before

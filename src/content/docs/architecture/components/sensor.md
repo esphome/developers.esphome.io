@@ -392,26 +392,27 @@ also be used directly, for example in a `std::array` of per-target sensors. `Sen
 #### Numbered groups of sensors
 
 Some devices report the same readings several times, such as one set per radar target or per channel. The user
-configures them as numbered keys (`target_1` to `target_3`), each holding the same sub-keys. `cv.indexed_keys(template,
-count, schema)` adds those optional keys to a schema, and `cv.numbered_keys(template, count)` returns their names. Both
-count from 1; pass `start=` to change that. In `to_code`, `indexed()` on the bound helper creates each configured
-sub-key of each group and calls `hub.set_<prefix>_<key>_<domain>(index, entity)`, where `index` is the group's
-position from 0. For example, in `rd03d`:
+configures them as numbered keys (`target_1` to `target_3`), each holding the same sub-keys. Define the key names once
+with `cv.numbered_keys(template, count)`, which counts from 1 (pass `start=` to change that). Then
+`cv.indexed_keys(keys, schema)` adds those optional keys to a schema. In `to_code`, `indexed()` on the bound helper
+takes the same keys, creates each configured sub-key of each group and calls
+`hub.set_<prefix>_<key>_<domain>(index, entity)`, where `index` is the group's position from 0. For example, in
+`rd03d`:
 
 ```python
+TARGET_KEYS = cv.numbered_keys("target_{}", MAX_TARGETS)
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(CONF_RD03D_ID): cv.use_id(RD03DComponent),
     }
-).extend(cv.indexed_keys("target_{}", MAX_TARGETS, TARGET_SCHEMA))
+).extend(cv.indexed_keys(TARGET_KEYS, TARGET_SCHEMA))
 
 
 async def to_code(config: ConfigType) -> None:
     hub = await cg.get_variable(config[CONF_RD03D_ID])
     sensors = sensor.sub_sensors(config, hub=hub)
-    await sensors.indexed(
-        cv.numbered_keys("target_{}", MAX_TARGETS), CONF_X, CONF_Y, CONF_SPEED, prefix="target"
-    )
+    await sensors.indexed(TARGET_KEYS, CONF_X, CONF_Y, CONF_SPEED, prefix="target")
 ```
 
 On the C++ side, `SUB_SENSOR_INDEXED(name, array, field)` from `sensor.h` declares

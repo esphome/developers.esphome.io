@@ -224,7 +224,7 @@ cv.Optional(CONF_TIMING_BUDGET): cv.All(
 cv.Optional(CONF_TIMING_BUDGET): cv.uint32_microseconds(min="20000us"),
 ```
 
-Both are available in ESPHome 2027.1.0 and later (esphome/esphome#{uintlim-helper}).
+Both are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
 
 #### Code generation
 

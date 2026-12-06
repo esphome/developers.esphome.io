@@ -297,7 +297,8 @@ this->high_freq_.set(!this->has_reached_target());
 
 For work that may run at most once per interval, such as a warning that could otherwise repeat every loop, use a
 `RateLimiter<INTERVAL_MS>` member from `esphome/core/helpers.h` instead of a timestamp and a "first time" flag. It is
-4 bytes, the first call always passes, and it stays correct when `millis()` wraps. Pass the time in, normally
+4 bytes, stays correct when `millis()` wraps, and lets the first call pass (unless that call lands in the last interval
+before the 49.7-day `millis()` wrap; it then waits at most one interval). Pass the time in, normally
 `App.get_loop_component_start_time()`:
 
 ```cpp
@@ -310,7 +311,7 @@ this->drop_warned_ = true;
 this->last_drop_warning_ms_ = now;
 
 // After
-RateLimiter<60000> drop_warning_;  // member
+RateLimiter<WARNING_INTERVAL_MS> drop_warning_;  // member
 
 if (!this->drop_warning_.allow(App.get_loop_component_start_time()))
   return;

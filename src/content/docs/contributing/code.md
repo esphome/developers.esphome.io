@@ -382,9 +382,9 @@ keep them in flash either way. Mark constant arrays `PROGMEM` and read them with
 is needed.
 
 A struct in flash cannot be read directly on the ESP8266: the read faults. To read one whole table entry or config
-struct, use `progmem_load()`, which works on every platform and takes any trivially copyable type. On the ESP8266 it
-returns a copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a `const` reference to the object
-itself and copies nothing. Bind the result with `const auto &`:
+struct, use `progmem_load()`, which works on every platform and takes any trivially copyable type with a default
+constructor. On the ESP8266 it returns a copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a
+`const` reference to the object itself and copies nothing. Bind the result with `const auto &`:
 
 ```cpp
 const auto &entry = progmem_load(&PRESETS[i]);
@@ -404,6 +404,13 @@ ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
 progmem_ref_t<ThermostatPresetEntry> ThermostatClimate::preset_entry_(uint8_t index) const {
   return progmem_load(&this->preset_config_[index]);
 }
+```
+
+Bytes handed to a bus or to DMA must be in RAM, so copy the entry into a local first. Off the ESP8266 the reference
+points into flash, which some chips cannot DMA from:
+
+```cpp
+const I2CRegValue entry = progmem_load(&table[i]);
 ```
 
 Return the result of `progmem_load()`, never a pointer into flash. `progmem_load()` is available in ESPHome 2027.1.0

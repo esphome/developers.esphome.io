@@ -439,7 +439,7 @@ class RD03DComponent final : public Component, public uart::UARTDevice {
 When each group is a single entity rather than a set of sub-keys, call `indexed()` with only the groups and `prefix=`;
 `rd03d` does this for its per-target binary sensors with `set_target_binary_sensor(index, entity)`. For fields that are
 a `SensorWithDedup`, use `SUB_SENSOR_INDEXED_WITH_DEDUP(name, array, field)` from `sensor_with_dedup.h`. These helpers
-are available in ESPHome 2027.1.0 and later (esphome/esphome#{seb-helper}).
+are available in ESPHome 2027.1.0 and later (esphome/esphome#23917).
 
 #### Publishing optional readings
 

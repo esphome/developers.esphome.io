@@ -184,6 +184,27 @@ CONFIG_SCHEMA = cv.Schema(
 )
 ```
 
+When any time period is allowed between two limits, use `cv.time_period_range(validator, min=None, max=None)`. The
+bounds are a string with a unit (`"512ms"`, `"1h"`) or a `TimePeriod`, and either may be left out. It is the same as
+`cv.All()` of the validator and a `cv.Range()`, so the value keeps the type the validator returns and the error text
+does not change:
+
+```python
+# Before
+cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.All(
+    cv.positive_time_period_milliseconds,
+    cv.Range(min=cv.TimePeriod(milliseconds=1), max=cv.TimePeriod(milliseconds=512)),
+),
+
+# After
+cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_range(
+    cv.positive_time_period_milliseconds, min="1ms", max="512ms"
+),
+```
+
+Both bounds are inclusive; for an exclusive bound, keep `cv.Range()`. `cv.time_period_range()` is available in ESPHome
+2027.1.0 and later (esphome/esphome#{tpr-helper}).
+
 #### Code generation
 
 The `to_code` method is called after the entire configuration has been validated. It is given the parsed `config`

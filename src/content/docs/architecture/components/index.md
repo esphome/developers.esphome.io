@@ -203,7 +203,7 @@ cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_range(
 ```
 
 Both bounds are inclusive; for an exclusive bound, keep `cv.Range()`. `cv.time_period_range()` is available in ESPHome
-2027.1.0 and later (esphome/esphome#{tpr-helper}).
+2027.1.0 and later (esphome/esphome#23905).
 
 #### Code generation
 

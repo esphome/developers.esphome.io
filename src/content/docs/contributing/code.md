@@ -381,6 +381,27 @@ keep them in flash either way. Mark constant arrays `PROGMEM` and read them with
 `progmem_read_byte()` from `esphome/core/hal.h`, which are a plain `memcpy` and dereference elsewhere, so no `#ifdef`
 is needed.
 
+A struct in flash cannot be read directly on the ESP8266: the read faults. To copy one whole table entry or config
+struct out, use `progmem_load()`, which returns a copy of the object and works on every platform. It takes any
+trivially copyable type:
+
+```cpp
+// Before
+ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
+  ThermostatPresetEntry entry;
+  progmem_memcpy(&entry, &this->preset_config_[index], sizeof(entry));
+  return entry;
+}
+
+// After
+ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
+  return progmem_load(&this->preset_config_[index]);
+}
+```
+
+Return the copy, never a pointer into flash. `progmem_load()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#PROGMEM_PR).
+
 #### String tables in flash
 
 A fixed set of strings looked up by index, such as mode or state names, goes in a `PROGMEM_STRING_TABLE`. It packs

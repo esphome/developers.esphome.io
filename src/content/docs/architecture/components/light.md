@@ -242,6 +242,39 @@ to the appropriate accessor instance which can be one of the following types:
 Refer to [this blog post](/blog/2026/11/18/addressable-light-now-backed-by-a-color-accessor/) for
 more information about color accessors.
 
+A driver that keeps its colors in a buffer can derive from `light::BufferedAddressableLight` instead. It holds the LED
+count in `num_leds_` and a `CorrectedBufferColorAccessor` in `internal_accessor_`, and provides `size()`,
+`get_traits()` (from the channel colors) and `clear_effect_data()`, so the driver does not write them again. Code
+generation sets the count and channel order with `set_num_leds()` and `set_channel_colors()`, using the protected
+default constructor (RGB order `{0, 1, 2}`), or the driver passes both to the protected
+`(ChannelColors, num_leds)` constructor. The driver points the accessor at its buffer, then sets `accessor_` once the
+buffer is ready. `get_buffer_size_()` returns the size of the color data without the effect data. From `spi_led_strip`:
+
+```cpp
+class SpiLedStrip final : public light::BufferedAddressableLight, public spi::SPIDevice<...> {
+  ...
+};
+
+SpiLedStrip::SpiLedStrip(uint16_t num_leds)
+    : BufferedAddressableLight({2, 1, 0, light::ChannelColors::RESERVED_WHITE}, num_leds) {}
+
+void SpiLedStrip::set_buffer(uint8_t *buffer) {
+  if (buffer == nullptr)
+    return;
+  this->internal_accessor_.color_data = buffer + COLOR_DATA_OFFSET;
+  this->internal_accessor_.effect_data = buffer + frame_size(this->num_leds_);
+}
+
+void SpiLedStrip::setup() {
+  if (!this->setup_check(this->internal_accessor_.color_data != nullptr, LOG_STR(ESP_LOG_MSG_ALLOC_FAIL)))
+    return;
+  ...
+  this->accessor_ = &this->internal_accessor_;
+}
+```
+
+`BufferedAddressableLight` is available in ESPHome 2027.1.0 and later (esphome/esphome#{light-helper}).
+
 A driver with a maximum refresh rate calls `throttle_show_()`, a protected helper on `AddressableLight`, at the start of
 `write_state()`. It returns true, with the frame queued for the next loop, until the interval has passed. An interval
 of 0 never holds a frame back, and the check stays correct when `micros()` wraps:

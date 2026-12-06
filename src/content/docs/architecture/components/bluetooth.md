@@ -324,3 +324,29 @@ var = await ble_client.new_ble_node_component(config)
 ```
 
 This replaces `cg.new_Pvariable()`, `cg.register_component()` and `ble_client.register_ble_node()`.
+
+In C++, the client (`this->parent_`) looks up a characteristic and writes to it for you.
+`find_char_handle(service, chr, notify)` returns the handle of a discovered characteristic, or 0 when it is missing,
+and logs a warning in that case. Both UUIDs are `ESPBTUUID`s or both are 16-bit numbers. With `notify` set to `true`
+it also registers for notifications through the client's `register_for_notify()`. `write_char(handle, data, len)`
+queues a write without response (pass `ESP_GATT_WRITE_TYPE_RSP` as a fourth argument for a write with response) and
+returns `false`, with one warning logged, when the stack refuses it:
+
+```cpp
+// Before
+auto *chr = this->parent_->get_characteristic(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID);
+if (chr == nullptr) {
+  ESP_LOGW(TAG, "[%s] No control service found at device, not an Anova..?", LOG_STR_ARG(this->get_log_name()));
+  break;
+}
+this->char_handle_ = chr->handle;
+auto status = esp_ble_gattc_register_for_notify(this->parent_->get_gattc_if(), this->parent_->get_remote_bda(),
+                                                chr->handle);
+if (status)
+  ESP_LOGW(TAG, "esp_ble_gattc_register_for_notify failed, status=%d", status);
+
+// After
+this->char_handle_ = this->parent_->find_char_handle(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID, true);
+```
+
+`write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#{ble-helper}).

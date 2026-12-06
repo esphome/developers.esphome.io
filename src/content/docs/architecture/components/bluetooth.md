@@ -317,6 +317,8 @@ GATT client components (the `ble_client` family) remain esp32-only by component 
 Separately, `HubCapabilities::gatt` advertises whether the platform has a `bluetooth_connection`
 GATT backend (esp32 and rp2 today), which is what `bluetooth_proxy` active connections build on.
 
+## BLE client nodes
+
 A component on a BLE client is created, registered as a component and attached to the client in one call:
 
 ```python
@@ -328,12 +330,13 @@ This replaces `cg.new_Pvariable()`, `cg.register_component()` and `ble_client.re
 In C++, the client (`this->parent_`) looks up a characteristic and writes to it for you.
 `find_char_handle(service, chr, notify)` returns the handle of a discovered characteristic, or 0 when it is missing,
 and logs a warning in that case. Both UUIDs are `ESPBTUUID`s or both are 16-bit numbers. With `notify` set to `true`
-it also registers for notifications through the client's `register_for_notify()`. `write_char(handle, data, len)`
-queues a write without response (pass `ESP_GATT_WRITE_TYPE_RSP` as a fourth argument for a write with response) and
-returns `false`, with one warning logged, when the stack refuses it:
+it also registers for notifications through the client's `register_for_notify()`; if that fails it logs a warning and
+still returns the handle. `write_char(handle, data, len)` queues a write without response (pass
+`ESP_GATT_WRITE_TYPE_RSP` as a fourth argument for a write with response). It returns `false`, with one warning
+logged, for handle 0 (a failed lookup) or when the stack refuses the write, so no check of the handle is needed first:
 
 ```cpp
-// Before
+// Before, in gattc_event_handler()
 auto *chr = this->parent_->get_characteristic(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID);
 if (chr == nullptr) {
   ESP_LOGW(TAG, "[%s] No control service found at device, not an Anova..?", LOG_STR_ARG(this->get_log_name()));
@@ -345,8 +348,17 @@ auto status = esp_ble_gattc_register_for_notify(this->parent_->get_gattc_if(), t
 if (status)
   ESP_LOGW(TAG, "esp_ble_gattc_register_for_notify failed, status=%d", status);
 
+// Before, in write_request_()
+auto status = esp_ble_gattc_write_char(this->parent_->get_gattc_if(), this->parent_->get_conn_id(),
+                                       this->char_handle_, pkt->length, pkt->data, ESP_GATT_WRITE_TYPE_NO_RSP,
+                                       ESP_GATT_AUTH_REQ_NONE);
+if (status)
+  ESP_LOGW(TAG, "[%s] esp_ble_gattc_write_char failed, status=%d", this->parent_->address_str(), status);
+
 // After
 this->char_handle_ = this->parent_->find_char_handle(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID, true);
+// ...
+this->parent_->write_char(this->char_handle_, pkt->data, pkt->length);
 ```
 
 `write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23901).

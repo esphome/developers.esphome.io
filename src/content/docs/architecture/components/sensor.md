@@ -320,7 +320,8 @@ async def to_code(config):
 `sensor.sub_sensors(config)` binds the configuration once. Each call with a key and a setter creates the sensor
 whenever `key` is present in the configuration and passes it to `setter`. It returns the new sensor, or `None` only
 when the key is absent, so the result can be used directly as a condition when a configured sensor needs more setup.
-Do not build a setter name with `getattr` and an f-string; use the default setter described below instead.
+The `dht` setters are named after their keys, so they can also be left out with the default setter described below.
+Do not build a setter name with `getattr` and an f-string; use the default setter instead.
 
 The same helper exists for every entity type that has a `SUB_*` macro: `binary_sensor.sub_binary_sensors()`,
 `text_sensor.sub_text_sensors()`, `button.sub_buttons()`, `switch.sub_switches()`, `number.sub_numbers()` and
@@ -331,7 +332,8 @@ older code writes each entity as an `if` block around `new_sensor()` and `cg.add
 
 When the setter is named after the key, leave it out. Bind the object that owns the setters with `hub=`, and each
 call uses `set_<key>_<domain>` on it (`set_power_sensor`, `set_restart_button`); with only `parent=` bound, the setter
-is looked up on the parent. `.each(*keys)` creates several keys at once. For example, in `delta_wallbox`:
+is looked up on the parent. `.each(*keys)` creates several keys at once and returns a list in the same order, with
+the new entity or `None` for each key. For example, in `delta_wallbox`:
 
 ```python
 # Before

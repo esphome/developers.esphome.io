@@ -346,7 +346,7 @@ await sensor.sub_sensors(config, hub=hub).each(CONF_CHARGER_STATE, CONF_MAX_CURR
 
 Pass a setter when its name does not follow the key, and `None` when the hub keeps no pointer to the entity. A call
 that passes extra constructor arguments still names its setter, because those arguments come after it. The default
-setter is available in ESPHome 2027.1.0 and later (esphome/esphome#{sea-helper}).
+setter is available in ESPHome 2027.1.0 and later (esphome/esphome#23914).
 
 On the C++ side, your component holds a pointer per reading and publishes to whichever ones the user configured. Rather
 than writing those members and setters out by hand, use the `SUB_SENSOR(name)` macro from `sensor.h`, which generates a

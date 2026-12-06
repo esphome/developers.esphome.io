@@ -85,7 +85,7 @@ device can serve requests: `ram_disk` sets it only after its buffer is allocated
 
 By default nothing locks, and every call must come from the main loop. A component that uses a device from another
 task, such as a filesystem used through the C library, calls `storage.request_lock()` from its `to_code()`. Each
-transfer then holds `mutex()`, an `esphome::Mutex`. A driver that touches the device from its own `loop()` or timers
+transfer then holds `mutex()`, a recursive lock. A driver that touches the device from its own `loop()` or timers
 must hold `mutex()` too:
 
 ```cpp
@@ -97,6 +97,11 @@ void MyDisk::loop() {
 
 `get_geometry()`, `has_media()`, `get_capacity()` and `get_media_generation()` do not lock. A caller on another task
 that needs the geometry to stay as it is holds `mutex()` while it uses it.
+
+A call made while the same task already holds `mutex()` returns `STORAGE_ERROR_BUSY`, with or without
+`request_lock()`. Such a call comes from inside the device's own work: a driver that logs while it holds `mutex()` can
+run a `logger: on_message` automation that writes to a file on the same device. So a caller that holds `mutex()` reads
+the geometry, but makes no transfers until it lets go.
 
 ## Using a device
 

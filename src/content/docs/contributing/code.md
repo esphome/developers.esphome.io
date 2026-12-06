@@ -400,7 +400,7 @@ ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
 ```
 
 Return the copy, never a pointer into flash. `progmem_load()` is available in ESPHome 2027.1.0 and later
-(esphome/esphome#PROGMEM_PR).
+(esphome/esphome#23899).
 
 #### String tables in flash
 

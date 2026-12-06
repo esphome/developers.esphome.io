@@ -74,6 +74,9 @@ void IRAM_ATTR MyComponent::gpio_isr_handler() {
 
 See [Waking from ISR](#waking-from-isr) for per-platform notes.
 
+When the handler only wakes the loop, use `setup_wake_interrupt()` or `attach_wake_interrupt()` instead of writing
+one; see [Waking the loop from a pin interrupt](/architecture/components/gpio/#waking-the-loop-from-a-pin-interrupt).
+
 ### Real-World Examples
 
 #### 1. Interrupt-Driven GPIO Binary Sensor
@@ -280,6 +283,17 @@ ESPHome offers several primitives for periodic or deferred work. Since the main-
 | Run-once-on-next-loop | `defer` |
 
 Crossover depends on how cheap your `loop()` "nothing to do" path is and whether the timer interval would force extra Phase A wakes. Use `App.get_loop_component_start_time()` rather than `millis()` — it's cached per tick.
+
+A `HighFrequencyLoopRequester` member runs the loop every tick while it is started. It is for time-critical work only;
+to stop a loop that has nothing to do, use `disable_loop()` and `enable_loop_soon_any_context()` instead (see
+[Component Loop Control](#component-loop-control)). Call `start()` and `stop()` around the time-critical work, or
+`set()` when a condition decides it:
+
+```cpp
+this->high_freq_.set(!this->has_reached_target());
+```
+
+`set()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23030).
 
 ### Why `loop()` wins for sub-second work
 
@@ -540,6 +554,27 @@ CONFIG_SCHEMA = cv.All(
 and C61); call it from a validator or a callable default, not while the schema is built at import time, when the
 target is not known yet. `validate_storage` accepts `flash` or `rtc` and rejects `rtc` where it is unavailable. `is_in_flash()` also
 emits the define that enables the RTC backend on ESP32, so always route the chosen value through it in `to_code`.
+
+### Writing a value to flash right away
+
+`save()` on a flash preference only queues the value. It reaches flash on the next periodic save (set by
+`flash_write_interval`), which a user may lengthen or suspend. A value that must be on flash before the component goes
+on, such as a security counter, calls `sync()` on the same preference object after `save()`:
+
+```cpp
+// sync() returns true when nothing is queued, so check save() too
+if (!this->status_comm_result(this->pref_.save(&counter) && this->pref_.sync(), LOG_STR("Counter save failed")))
+  return;  // not on flash yet (it stays queued for the periodic save): don't act on it yet, retry later
+```
+
+`sync()` returns `true` once the value is stored. On ESP32 and Zephyr (nRF52) it writes only this preference and
+leaves every other queued value for the periodic save; do not call `global_preferences->sync()` for this, which writes
+every component's queued values. On ESP8266, RP2040, LibreTiny and host `sync()` runs the global sync, so it writes
+all queued values. It works on every platform, so no `#ifdef` is needed. It may write to flash (ESP32 skips a value
+that is already stored), so sync changed values rarely, not values that change often.
+
+It returns `false` when the value is not on flash afterwards: an RTC preference on ESP32, ESP8266 or LibreTiny (RTC
+memory does not survive a power loss; the other platforms keep every preference in flash), no backend, or a write error.
 
 ## See Also
 

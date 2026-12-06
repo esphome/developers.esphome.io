@@ -381,10 +381,11 @@ keep them in flash either way. Mark constant arrays `PROGMEM` and read them with
 `progmem_read_byte()` from `esphome/core/hal.h`, which are a plain `memcpy` and dereference elsewhere, so no `#ifdef`
 is needed.
 
-A struct in flash cannot be read directly on the ESP8266: the read faults. To read one whole table entry or config
-struct, use `progmem_load()`, which works on every platform and takes any trivially copyable type with a default
-constructor. On the ESP8266 it returns a copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a
-`const` reference to the object itself and copies nothing. Bind the result with `const auto &`:
+A struct in flash cannot be read directly on the ESP8266: only aligned 32-bit reads work there, and the byte and
+16-bit reads of its smaller fields fault. To read one whole table entry or config struct, use `progmem_load()`, which
+works on every platform and takes any trivially copyable type with a default constructor. On the ESP8266 it returns a
+copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a `const` reference to the object itself and
+copies nothing. Bind the result with `const auto &`:
 
 ```cpp
 const auto &entry = progmem_load(&PRESETS[i]);
@@ -413,8 +414,9 @@ points into flash, which some chips cannot DMA from:
 const I2CRegValue entry = progmem_load(&table[i]);
 ```
 
-Return the result of `progmem_load()`, never a pointer into flash. `progmem_load()` is available in ESPHome 2027.1.0
-and later (esphome/esphome#23899).
+Do not return `&table[i]` or a `const T *` to save the copy: callers would read through it directly and fault on the
+ESP8266. Return `progmem_ref_t<T>` instead. `progmem_load()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#23899).
 
 #### String tables in flash
 

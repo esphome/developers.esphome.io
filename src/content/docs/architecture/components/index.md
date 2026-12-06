@@ -162,6 +162,28 @@ MODES = MyEnum.options("A", "B", prefix="MODE_")
 MODES["LEGACY"] = MyEnum.MODE_OLD_NAME
 ```
 
+When the choices are time periods, such as a sensor's integration time, key the dict by the number of milliseconds and
+validate it with `cv.time_period_enum()`. The user writes any time period (`100ms`, `0.1s`), and the result is the same
+as `cv.enum(..., int=True)` given that number. Pass `unit="us"` for a dict keyed by microseconds. The language schema
+lists the allowed values, which a plain validator function would hide:
+
+```python
+IntegrationTime = my_sensor_ns.enum("IntegrationTime")
+INTEGRATION_TIMES = {
+    25: IntegrationTime.INTEGRATION_TIME_25MS,
+    50: IntegrationTime.INTEGRATION_TIME_50MS,
+    100: IntegrationTime.INTEGRATION_TIME_100MS,
+}
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_enum(
+            INTEGRATION_TIMES
+        ),
+    }
+)
+```
+
 #### Code generation
 
 The `to_code` method is called after the entire configuration has been validated. It is given the parsed `config`
@@ -240,6 +262,26 @@ if (bar := config.get(CONF_BAR)) is not None:
     cg.add(var.set_bar(bar))
 ```
 
+`cg.progmem_array(id_, rhs, align=16)` declares a constant array in flash and returns a reference to it, for data that
+must not cost RAM, such as a model file or a firmware blob:
+
+```python
+prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], [HexInt(x) for x in data], align=16)
+```
+
+which generates:
+
+```c++
+alignas(16) static constexpr uint8_t model_data[] PROGMEM = {0x.., ...};
+```
+
+The array is aligned to a single byte by default, which is all a read that copies bytes needs. Pass `align` when the
+data is read through a cast: on Xtensa an unaligned 32-bit load raises `LoadStoreAlignmentCause`, so a buffer that a
+library reads as wider values, such as a flatbuffer, faults instead of returning an error. 16 bytes is what the
+TensorFlow Lite code generator uses for model arrays.
+
+`align` is available in ESPHome 2026.12.0 and later (esphome/esphome#22620).
+
 ### Further information
 
 - `ALIASES`: A list of legacy names that should transparently route to this component's canonical name. This allows a
@@ -276,7 +318,7 @@ if (bar := config.get(CONF_BAR)) is not None:
 Use `DOMAIN` wherever code needs the component's name, instead of repeating the string literal. Inside the component:
 
 ```python
-from esphome.core import CORE
+from esphome.core import core_data_accessor
 
 AUTO_LOAD = ["socket"]
 CODEOWNERS = ["@example"]
@@ -284,11 +326,12 @@ DEPENDENCIES = ["i2c"]
 DOMAIN = "example_component"
 MULTI_CONF = True
 
-
-def _get_data() -> dict:
-    # Per-build state for this component, keyed by its name
-    return CORE.data.setdefault(DOMAIN, {})
+# Per-build state for this component, keyed by its name
+_get_data = core_data_accessor(DOMAIN, dict)
 ```
+
+`core_data_accessor()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23603). Real components keep
+this state in a `@dataclass`, as the [Python idioms](/contributing/code/#python) describe.
 
 From another component, import it under a clear alias:
 
@@ -379,6 +422,49 @@ bmi270_config = full_config.get_config_for_path(bmi270_path)
 It reads the full configuration being validated. Outside final validation, such as in `to_code`, pass the config as
 the second argument: `fv.get_declaring_config(config[CONF_BMI270_ID], CORE.config)`. It raises `KeyError` for an ID
 that nothing declares.
+
+Two helpers cover the other common check, a rule across the entries of one platform:
+
+```python
+import esphome.final_validate as fv
+
+FINAL_VALIDATE_SCHEMA = fv.unique_platform_key(
+    domain="switch",
+    platform="sendspin",
+    keys=(CONF_TYPE,),
+    message="Only one sendspin '{type}' switch is allowed",
+)
+```
+
+- `fv.platform_entries(domain=..., platform=..., match=None)` returns the entries of `domain` set up by `platform`.
+  With `match`, such as `{CONF_UART_ID: config[CONF_UART_ID]}`, it returns only the entries whose keys have those
+  values.
+- `fv.unique_platform_key(domain=..., platform=..., keys=(), message=...)` returns a final validation function that
+  allows one entry of the platform for each combination of the `keys` values, or one entry in total when `keys` is
+  empty. `message` is formatted with the entry's values, by position (`{0}`) or by key name (`{type}`), and the error
+  points at the last key, or at the entry itself when `keys` is empty.
+
+These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#21462).
+
+A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
+`CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
+when they change. In final validation, `logger.serial_hardware_uart()` and `logger.configured_hardware_uart()`
+(ESPHome 2026.12.0 and later, esphome/esphome#23466) say which UART the logger uses. In `to_code`,
+`network.configured_interfaces()` (esphome/esphome#23323) and `debug_scheduler_enabled()` from `esphome.core.config`
+(esphome/esphome#23451), both 2026.12.0 and later, answer for the network and the scheduler. When none fits, add one
+to the component that owns the setting.
+
+A hardware resource that only one component may drive is claimed through the component that owns it, and the build
+fails when a second one claims it. On the ESP8266, a component that programs hardware timer 1 calls `use_timer1()`
+from `to_code` (ESPHome 2026.11.0 and later, esphome/esphome#20794):
+
+```python
+async def to_code(config: ConfigType) -> None:
+    if CORE.is_esp8266:
+        from esphome.components.esp8266.const import use_timer1
+
+        use_timer1(DOMAIN)
+```
 
 ### Platform components
 
@@ -588,21 +674,46 @@ async def to_code(config: ConfigType) -> None:
     )
 ```
 
-`apply` is the C++ call on the hub, written without the hub in front of it. It can use the names in the table:
+With `parent=`, `apply` is the C++ call on the hub, written without the hub in front of it. Without `parent=`, it must
+call a namespaced free function such as `restart::restart_device()`, and code generation writes it as it is. Either
+form can use the names in the table:
 
 | Domain | Class | Names in `apply` | What `publish` publishes |
 | ------ | ----- | ---------------- | ------------------------ |
 | `button` | `button.ApplyButton` | `entity` | (not available) |
-| `switch` | `switch.ApplySwitch` | `entity`, `state` | `state` |
-| `number` | `number.ApplyNumber` | `entity`, `value` | `value` |
-| `select` | `select.ApplySelect` | `entity`, `index`, `option` (the selected option's text) | `index` |
+| `switch` | `switch.ApplySwitch` | `entity`, `state` | `state` (`false` with `momentary`; only on `true` with `on_success`) |
+| `number` | `number.ApplyNumber` | `entity`, `value` | `value` (only on `true` with `on_success`) |
+| `select` | `select.ApplySelect` | `entity`, `index`, `option` (the selected option's text) | `index` (only on `true` with `on_success`) |
+| `text` | `text.ApplyText` | `entity`, `value` (the new string) | `value` (only on `true` with `on_success`) |
+| `output` | `output.ApplyFloatOutput`, `output.ApplyBinaryOutput` | `entity`, `index` (the channel passed to the constructor), `state` | (not available) |
 
-`publish="before"` or `publish="after"` publishes the new state before or after the call. Leave it out when the hub
-publishes the state itself, for example once the device confirms the change. Code generation stops with an error
-when the `Apply` class has no `apply=`, when `apply=` is used with another class or without `parent=`, and when
-`publish=` is used without `apply=` or on a button. The setter can be `None` when the hub keeps no pointer to the
-entity. For a platform whose whole config is one entity, call
-`.create(config, setter, apply=..., publish=...)` on the `sub_*` result instead.
+For outputs, use `output.sub_float_outputs` or `output.sub_binary_outputs`. Arguments given to `.create()` after the
+setter are passed to the output's constructor, which is how a channel number reaches `index`; see
+[Homogeneous channels](/architecture/components/output#homogeneous-channels-a-per-channel-key).
+
+`publish="before"` or `publish="after"` publishes the new state before or after the call. Leave `publish` out when the
+hub publishes the state itself, for example once the device confirms the change. Code generation stops with an error when the `Apply` class
+has no `apply=`, when `apply=` is used with another class, when `apply=` without `parent=` does not call a namespaced
+function, when `publish=` is used without `apply=` or on a button or output, and when `publish="momentary"` is used
+on anything but a switch. The setter can be `None` when the hub keeps no pointer to the entity. For a platform whose
+whole config is one entity, call `.create(config, setter, apply=..., publish=...)` on the `sub_*` result instead.
+
+`publish="on_success"` is for a write the device can refuse. It publishes the new state only when the call returns
+`true`, so **the hub method must return `bool`**; after a refused write the entity keeps its old state.
+
+```python
+await switches(CONF_PG_GPO, hub.set_pg_gpo_switch, apply="write_pg_gpo_level(state)", publish="on_success")
+```
+
+`publish="momentary"` exists only for legacy switches that trigger an action, such as the restart and factory reset
+switches: it publishes off straight away and makes the call only when the switch is turned on, so it never stays on.
+Do not use it for a new entity; an entity that triggers an action is a [button](/architecture/components/button).
+
+```python
+await switch.sub_switches(config).create(
+    config, None, apply="restart::restart_device()", publish="momentary"
+)
+```
 
 This removes a class, a header and a source file per entity, and the entity stores no hub pointer. Entities whose
 `apply` and `publish` are the same share one generated function, and so one class. To get that for a group of similar
@@ -622,7 +733,188 @@ void LD2410Component::set_gate_threshold(number::Number *n) {
 }
 ```
 
+An entity with no hub, such as the `restart` button, can use `apply=` too: declare it with the `Apply` class, bind no
+`parent=` and make `apply` a call to a namespaced free function that the component declares in a header:
+
+```python
+CONFIG_SCHEMA = button.button_schema(
+    button.ApplyButton,
+    icon=ICON_RESTART,
+    device_class=DEVICE_CLASS_RESTART,
+    entity_category=ENTITY_CATEGORY_CONFIG,
+)
+
+
+async def to_code(config: ConfigType) -> None:
+    await button.sub_buttons(config).create(config, None, apply="restart::restart_device()")
+```
+
+```cpp
+// restart/button/restart_button.h
+namespace esphome::restart {
+
+void restart_device();
+
+}  // namespace esphome::restart
+```
+
 Keep a C++ class when the entity has state or logic of its own beyond that one call.
+
+#### Entities the hub publishes to
+
+The other direction is a hub that reads the device and publishes to its child entities: a status register decoded into
+binary sensors, a key matrix that presses binary sensors, an IMU that feeds axis sensors. Rather than a listener
+subclass per child kept in a list, declare a `cg.HubFunction` once in the hub's `__init__.py`. Each child platform adds
+one item to it, and code generation writes one function per hub (`esphome__<hub>__status_fn`) with every item in config order and
+passes it to `set_status_publisher()`, so the children stay plain entities and the hub stores a single function
+pointer:
+
+```python
+# my_hub/__init__.py
+MyHubRegisters = my_hub_ns.struct("MyHubRegisters")  # std::array<uint8_t, 4> in C++
+STATUS_PUBLISHER = cg.HubFunction(
+    "status",
+    cg.void,
+    [(MyHubRegisters.const_ref(), "status")],
+    define="USE_MY_HUB_STATUS_PUBLISHER",
+)
+STATUS = STATUS_PUBLISHER.param("status")
+
+
+# my_hub/binary_sensor.py
+from esphome import automation
+
+
+async def to_code(config: ConfigType) -> None:
+    hub = await cg.get_variable(config[CONF_MY_HUB_ID])
+    sensors = binary_sensor.sub_binary_sensors(config)
+    if (var := await sensors(CONF_CHARGING, None)) is not None:
+        STATUS_PUBLISHER.add(hub, automation.parent_ref(var).publish_state((STATUS[0] >> 5) & 0x01))
+```
+
+```cpp
+// my_hub.h, in the class: declares status_publisher_ (nullptr) and set_status_publisher()
+#ifdef USE_MY_HUB_STATUS_PUBLISHER
+  HUB_PUBLISHER(status, const MyHubRegisters &)
+#endif
+
+// my_hub.cpp, after each read
+#ifdef USE_MY_HUB_STATUS_PUBLISHER
+  if (this->status_publisher_ != nullptr)
+    this->status_publisher_(status);
+#endif
+```
+
+Build the items from code generation expressions, not C++ text. A decode that needs more than one expression goes in a
+small free function in the hub's header that the item calls. `automation.parent_ref()` names the entity from global
+scope, so a parameter of the generated function cannot shadow it. The define is set for the whole build once any hub
+has an item, so a second hub without children still compiles the call with a `nullptr` pointer; check it before each
+call.
+
+- One hub can have several hub functions, such as one for key presses and one for releases.
+- With a `bool` return type each item is a `bool` expression; every item runs and the function returns whether any
+  was `true`, for a hub that logs data no child claimed. The hub then declares `HUB_PUBLISHER_RETURNING(bool, name, ...)`.
+- `HUB_PUBLISHER` ends on `public:`, so put it in a public section.
+- A child that loses its `Component` base still needs its `dump_config` lines. Give the hub a second hub function
+  (`"dump"`, with a `const char *` tag parameter) whose items call a small dump helper per child, and call it from
+  the hub's `dump_config()` with the hub's `TAG`.
+
+Keep a listener class when a child has its own state or timing beyond publishing what the hub passes in.
+
+#### Register fields
+
+A hub that reads status registers describes each field once with `cg.RegisterField(register=, shift=, mask=, on=)`,
+where `on` lists the field values a binary sensor reads as on. A platform subclasses it to add its own columns:
+
+```python
+# my_hub/binary_sensor.py
+from dataclasses import dataclass
+
+from esphome import automation
+
+
+@dataclass(frozen=True, kw_only=True)
+class _StatusBit(cg.RegisterField):
+    key: str
+
+
+_FIELDS = (
+    _StatusBit(key=CONF_CHARGING, register=0, shift=5, mask=0x03, on=(1, 2)),
+    _StatusBit(key=CONF_POWER_GOOD, register=1, shift=7),
+)
+
+
+async def to_code(config: ConfigType) -> None:
+    hub = await cg.get_variable(config[CONF_MY_HUB_ID])
+    sensors = binary_sensor.sub_binary_sensors(config)
+    for field in _FIELDS:
+        if (var := await sensors(field.key, None)) is not None:
+            STATUS_PUBLISHER.add(hub, automation.parent_ref(var).publish_state(field.is_on(STATUS)))
+```
+
+```cpp
+::bs_charging->publish_state(((0b0110 >> ((status[0] >> 5) & 0x03)) & 1));
+::bs_power_good->publish_state(((status[1] >> 7) & 0x01));
+```
+
+A field that names a status word publishes it from a `PROGMEM_STRING_TABLE`, and only when the field changes. Each
+text field's `first` is where its words start in the table:
+
+```cpp
+// my_hub.h
+PROGMEM_STRING_TABLE(MyHubStrings,
+                     "Not Charging",      // 0  charge_status: first=0
+                     "Precharge",         // 1
+                     "Fast Charge",       // 2
+                     "Done",              // 3
+                     "Normal",            // 4  ts_status: first=4
+                     "Cold",              // 5
+                     "Cool",              // 6  ◄── ts_status field 2, worked through below
+                     "Warm",              // 7
+                     "Unknown");          // 8  LAST_INDEX, the default fallback
+```
+
+```python
+# my_hub/text_sensor.py
+from dataclasses import dataclass
+
+MyHubStrings = my_hub_ns.namespace("MyHubStrings")  # the PROGMEM_STRING_TABLE above
+
+
+@dataclass(frozen=True, kw_only=True)
+class _StatusText(cg.RegisterField):
+    key: str
+    first: int
+
+
+_FIELDS = (
+    _StatusText(key=CONF_CHARGE_STATUS, register=0, shift=5, mask=0x03, first=0),
+    _StatusText(key=CONF_TS_STATUS, register=1, shift=3, mask=0x03, first=4),
+)
+
+# in to_code, for each configured field
+text_sensor.add_table_on_change(STATUS_PUBLISHER, hub, var, STATUS, field, table=MyHubStrings, first=field.first)
+```
+
+```cpp
+static uint8_t esphome__ts_status__last = 0xFF;
+text_sensor::publish_table_on_change<MyHubStrings, 0x03, MyHubStrings::LAST_INDEX>(
+    ::ts_status, esphome__ts_status__last, (status[1] >> 3), 4);
+```
+
+Reading it for `ts_status` when `status[1]` is `0b00010000`:
+
+```text
+(status[1] >> 3) & 0x03  =  2
+first + 2  =  4 + 2  =  6  ──►  MyHubStrings[6]  ──►  "Cool"
+```
+
+The static byte keeps the last field value, so the next poll with the same value publishes nothing.
+
+`fallback` picks the string for a field value past the table's end, the last string by default. A bad mask or an on
+value outside the field fails when the row is built. When the states are already a dict of expressions,
+`await STATUS_PUBLISHER.publish_children(hub, sensor.sub_sensors(config), states)` adds one `publish_state` per
+configured child.
 
 ## C++ component structure
 
@@ -747,7 +1039,8 @@ state:
   says "unspecified". `status_comm_result()` (below) sets or clears the warning from a read or write result.
 - `status_momentary_warning()` / `status_momentary_error()` set the flag and clear it again after a timeout (5000 ms by
   default). Use them for one-off failures, such as a single failed read. A new call restarts the timeout.
-- `mark_failed()` marks the component as failed when it cannot work at all, typically from `setup()`.
+- `mark_failed()` marks the component as failed when it cannot work at all, typically from `setup()`. `setup_check()`
+  (below) calls it from a read or write result.
 
 ```cpp
 this->status_momentary_warning();                          // cleared after 5000 ms
@@ -779,9 +1072,43 @@ if (!this->status_comm_result(this->read_bytes(REG_RED_DATA_LSB, buffer, sizeof(
 Without a message the warning says "Communication failed" (`ESP_LOG_MSG_COMM_FAIL`). Pass a `LOG_STR("...")` as the
 second argument for another text, for example
 `this->status_comm_result(ok, LOG_STR("Failed to read one or more registers"))`. Use it for failures after `setup()`;
-a device that cannot be set up at all still calls `mark_failed()`. A component has one warning flag, so a success
-clears a warning set by any other check too; do not mix it with other `status_set_warning()` conditions in the same
-update.
+in `setup()` use `setup_check()` (below). A component has one warning flag, so a success clears a warning set by
+any other check too; do not mix it with other `status_set_warning()` conditions in the same update.
+
+When an update makes several bus calls in a row, only the last one should clear the warning. Clearing logs a line,
+so if an early step cleared it while a later step kept failing, every update would log a clear followed by a set.
+`status_comm_check(ok)` (ESPHome 2026.12.0 and later, esphome/esphome#22421) sets the same warning when `ok` is
+false but never clears it, and returns `ok`:
+
+```cpp
+// Earlier steps: set only
+if (!this->status_comm_check(this->write(&CMD_MEASURE, 1) == i2c::ERROR_OK))
+  return;
+// Last step: set or clear
+if (!this->status_comm_result(this->read(buffer, sizeof(buffer)) == i2c::ERROR_OK))
+  return;
+```
+
+A component that sets the warning must clear it somewhere on its success path, with `status_comm_result()` on the
+last step or `status_clear_warning()` at the end, or one failed read leaves it in warning until reboot.
+
+In `setup()`, a failed read or write usually means the device cannot work at all. `setup_check(ok)` marks the
+component failed when `ok` is false and returns `ok`:
+
+```cpp
+// Before
+if (!this->write_byte(REG_RESET, 0)) {
+  this->mark_failed(LOG_STR(ESP_LOG_MSG_COMM_FAIL));
+  return;
+}
+
+// After
+if (!this->setup_check(this->write_byte(REG_RESET, 0)))
+  return;
+```
+
+The failure reason is "Communication failed" (`ESP_LOG_MSG_COMM_FAIL`), or the `LOG_STR("...")` passed as the second
+argument. A success changes nothing, so it is safe to call for each step of `setup()`.
 
 ### Component-specific methods
 

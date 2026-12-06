@@ -108,9 +108,48 @@ Handles opened on earlier media fail with `FS_ERROR_CLOSED` once the media chang
 open opens it again when `if (!file)` is true or a call fails that way. `on_shutdown()` closes every handle still open,
 so the data written reaches the media before a restart. Calls after `on_shutdown()` return `FS_ERROR_BUSY`.
 
-Every call must come from the main loop. A call made from a log callback during another call on the same filesystem,
+Without `vfs_path`, every call must come from the main loop. A call made from a log callback during another call on the same filesystem,
 including a call on a `File` or `Dir`, returns `FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of
 that call. A `close()` refused this way keeps the handle open, and a handle destroyed or reassigned during the call is
 closed when that call returns. `unmount()` returns the first error
 from closing the open handles. A call can take hundreds of milliseconds on an SD card, and `format()` or `space()`
 several seconds on a large one, so spread large transfers over several loop passes.
+
+## C library access
+
+On ESP32, `vfs_path` makes a filesystem usable through the C library (`open()`, `fopen()`, `stat()`, `opendir()`
+and so on) below a mount point such as `/sdcard`, on any task. `Filesystem::get_vfs()` returns the `Vfs` object, or
+`nullptr` without `vfs_path`.
+
+- Every call, including the C library ones, then holds `mutex()`, a recursive FreeRTOS mutex. A call on the main loop
+  waits for a call running on another task, and feeds the watchdog while it waits. Hold `mutex()` to make several
+  calls without another task's calls in between. Without `vfs_path`, `mutex()` is a `NullMutex`.
+- A call from a log callback during another call on the same task still returns `FS_ERROR_BUSY`.
+- The C library has 4 files and 2 directories of its own, added to the filesystem's pools. A component that keeps
+  more open through the C library calls `request_vfs_handles(filesystem_id, files, dirs)` from its `to_code()`.
+- A component that needs the C library calls `require_vfs_path(filesystem_id)` from its final validation, which fails
+  unless the filesystem has `vfs_path`.
+- `Vfs::wait_ready(timeout_ms)` blocks until the filesystem is mounted, for a task that starts before the media is
+  ready. Call it only from another task, never from the main loop.
+
+```python
+from esphome.components import filesystem
+from esphome.types import ConfigType
+
+
+def _final_validate(config: ConfigType) -> ConfigType:
+    filesystem.require_vfs_path(config[filesystem.CONF_FILESYSTEM_ID])
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+async def to_code(config: ConfigType) -> None:
+    filesystem.request_vfs_handles(config[filesystem.CONF_FILESYSTEM_ID], files=2)
+```
+
+A long call on another task holds up the main loop when the main loop needs the filesystem at the same time. Copying
+data and the filesystem code keep the CPU busy during a transfer, so run a task that does much file I/O at priority 1,
+the main loop's own, or on core 0 on chips with two cores. At a higher priority on the main loop's core it can hold off
+the loop for the whole transfer.

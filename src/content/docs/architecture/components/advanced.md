@@ -319,8 +319,8 @@ if (!this->drop_warning_.allow(App.get_loop_component_start_time()))
 
 `allow(now)` returns true and starts a new interval when the interval has passed. For an action that can fail, check
 `ready(now)` first and call `mark(now)` only after it succeeded, so a failed attempt is retried on the next loop.
-`reset()` lets the next call pass. `RateLimiter` is available in ESPHome 2027.1.0 and later
-(esphome/esphome#23908).
+`reset()` lets the next call pass, with the same wrap caveat as the first call. `RateLimiter` is available in ESPHome
+2027.1.0 and later (esphome/esphome#23908).
 
 ### Why `loop()` wins for sub-second work
 

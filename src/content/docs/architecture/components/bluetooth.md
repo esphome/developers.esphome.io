@@ -349,4 +349,4 @@ if (status)
 this->char_handle_ = this->parent_->find_char_handle(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID, true);
 ```
 
-`write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#{ble-helper}).
+`write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23901).

@@ -396,8 +396,10 @@ configures them as numbered keys (`target_1` to `target_3`), each holding the sa
 with `cv.numbered_keys(template, count)`, which counts from 1 (pass `start=` to change that). Then
 `cv.indexed_keys(keys, schema)` adds those optional keys to a schema. In `to_code`, `indexed()` on the bound helper
 takes the same keys, creates each configured sub-key of each group and calls
-`hub.set_<prefix>_<key>_<domain>(index, entity)`, where `index` is the group's position from 0. For example, in
-`rd03d`:
+`hub.set_<prefix>_<key>_<domain>(index, entity)`, where `index` is the group's position from 0. `hub` is the object
+bound with `hub=` on the helper, or the `parent=` object when no hub is bound. Unlike a single call, `indexed()` builds
+the setter names itself, so the name given to `SUB_SENSOR_INDEXED` below must be `<prefix>_<key>`; search for that to
+find where it is set. For example, in `rd03d`:
 
 ```python
 TARGET_KEYS = cv.numbered_keys("target_{}", MAX_TARGETS)

@@ -273,7 +273,7 @@ void SpiLedStrip::setup() {
 }
 ```
 
-`BufferedAddressableLight` is available in ESPHome 2027.1.0 and later (esphome/esphome#{light-helper}).
+`BufferedAddressableLight` is available in ESPHome 2027.1.0 and later (esphome/esphome#23910).
 
 A driver with a maximum refresh rate calls `throttle_show_()`, a protected helper on `AddressableLight`, at the start of
 `write_state()`. It returns true, with the frame queued for the next loop, until the interval has passed. An interval

@@ -307,6 +307,7 @@ uint32_t gap_us = std::max<uint32_t>(1750, this->parent_->wire_time_us(7) / 2);
 ```
 
 On the UARTs listed above these times describe the configured line, not when the bytes arrive.
+
 ## UARTs Without a Wire
 
 `uart::VirtualUARTComponent` is the receive half of a UART without a wire. Derive from it when a component should be

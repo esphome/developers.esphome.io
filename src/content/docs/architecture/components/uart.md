@@ -65,6 +65,22 @@ var = await uart.new_uart_component(config)
 Arguments after `config` go to the constructor, for example `await uart.new_uart_component(config, config[CONF_MODE])`.
 [I2C](/architecture/components/i2c#python) and [SPI](/architecture/components/spi#python) have the same helper.
 
+### Checking the UART settings
+
+A device that only works with certain UART settings checks them with `uart.final_validate_device_schema()`. The user
+then gets a clear error when the YAML does not match. When the device needs a fixed framing, pass `framing` with a
+`uart.Framing` value (`F_8N1`, `F_8E1`, `F_8N2` or `F_7E1`). It checks the data bits, parity and stop bits together:
+
+```python
+FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
+    "pm1006", baud_rate=9600, require_rx=True, framing=uart.Framing.F_8N1
+)
+```
+
+`framing` cannot be combined with `data_bits`, `parity` or `stop_bits`; doing so raises `ValueError`. A device that
+needs only some of these settings and accepts any value for the others passes those settings one by one, for example
+`parity="EVEN"` alone. `uart.Framing` is available in ESPHome 2027.1.0 and later (esphome/esphome#23893).
+
 ### Forwarding UARTs
 
 A component that is itself a UART but passes on the bytes of another UART has no baud rate, data bits, parity or stop
@@ -325,8 +341,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 ```
 
 The template argument is the size of the RX ring in bytes. Make it hold every byte that can arrive before the reader

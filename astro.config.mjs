@@ -92,6 +92,7 @@ export default defineConfig({
                 "architecture/components/socket_consumption_api",
                 "architecture/components/wifi",
                 "architecture/components/esp32_tls",
+                "architecture/components/esp32",
                 "architecture/components/esp32_rmt",
                 "architecture/components/ipv4_allow",
                 "architecture/components/tcp_client_link",
@@ -99,6 +100,7 @@ export default defineConfig({
                 "architecture/components/web_server_idf",
                 "architecture/components/mdns",
                 "architecture/components/ethernet",
+                "architecture/components/canopen",
                 "architecture/components/sendspin",
                 "architecture/components/runtime_image",
                 "architecture/components/storage",
@@ -106,6 +108,7 @@ export default defineConfig({
                 "architecture/components/deep_sleep",
                 "architecture/components/sx126x",
                 "architecture/components/sx127x",
+                "architecture/components/gps",
                 "architecture/components/advanced",
                 {
                   label: "Entity base classes",

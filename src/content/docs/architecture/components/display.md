@@ -134,6 +134,41 @@ def _final_validate(config: ConfigType) -> None:
 FINAL_VALIDATE_SCHEMA = _final_validate
 ```
 
+### Predefined models
+
+The `mipi_spi`, `mipi_rgb`, `mipi_dsi` and `epaper_spi` components describe each panel or board they support as a
+model: a set of defaults for its options, such as its size and pins, which the user's configuration can override. Two
+entries in a model's defaults are not options. `check_model_requirements()` in the `mipi` component checks them as soon
+as the model is chosen, before the rest of the configuration:
+
+- `requires`: a set of the components the model needs, such as `{"psram"}` for a panel whose frame buffer only fits in
+  PSRAM. Each must be configured. A pin expander that one of the model's default pins is on counts as well, even if
+  the user overrides that pin.
+- `variants`: a set of the ESP32 variants the model can be on, for a model built into a board. On any other variant,
+  or on another platform, the model is refused with an error that names the variants.
+
+```python
+from esphome.components.esp32 import VARIANT_ESP32S3
+
+SEEED_STICKY = {
+    "width": 800,
+    "height": 480,
+    "busy_pin": 18,
+    "requires": {"psram"},
+    # The board's chip
+    "variants": {VARIANT_ESP32S3},
+}
+```
+
+Tests that validate every model choose an ESP32 variant on which the model's default pins are valid, with the
+`choose_variant_with_pins` fixture. Pass it the model's variants, and it tries only those:
+
+```python
+choose_variant_with_pins(pins, model.get_default("variants", None))
+```
+
+`variants` is available in ESPHome 2026.12.0 and later (esphome/esphome#23693).
+
 ## C++
 
 The C++ class inherits from `display::DisplayBuffer` (or `display::Display` directly, for unbuffered drivers). Note

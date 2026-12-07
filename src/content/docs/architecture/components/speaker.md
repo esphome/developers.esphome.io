@@ -94,7 +94,8 @@ by whichever component holds a pointer to it. The methods you implement are:
   the number of bytes actually consumed - callers are expected to retry with the remainder if you return less than
   `length`. A `play(const std::vector<uint8_t> &)` convenience overload is provided by the base class for you.
 - `start()` / `stop()`: begin or immediately halt playback. `finish()` is an optional third option - "play out the
-  buffer, then stop" - which defaults to calling `stop()` if you do not override it.
+  buffer, then stop" - which defaults to calling `stop()` if you do not override it. `drain()` means "no more audio
+  for now" and defaults to calling `finish()`; see [Going idle between streams](#going-idle-between-streams).
 - `has_buffered_data()`: whether there is still audio queued up that has not finished playing.
 
 ```cpp
@@ -110,8 +111,10 @@ to be reconfigured to match.
 
 ### Useful members
 
-- `is_running()` / `is_stopped()`: convenience checks against the internal `state_` (`STATE_STOPPED`, `STATE_STARTING`,
-  `STATE_RUNNING`, `STATE_STOPPING`). Your implementation is responsible for updating `state_` as playback progresses.
+- `is_running()` / `is_stopped()` / `is_played_out()`: convenience checks against the internal `state_`
+  (`STATE_STOPPED`, `STATE_STARTING`, `STATE_RUNNING`, `STATE_STOPPING`, `STATE_IDLE`). Your implementation is
+  responsible for updating `state_` as playback progresses. `state_` is a `std::atomic<State>`: set, compare and
+  `switch` on it as usual, but pass `this->state_.load()` to `printf`-style logging.
 - `set_volume(float)` / `get_volume()` and `set_mute_state(bool)` / `get_mute_state()`: forward to a configured
   `audio_dac` component when one is set via `set_audio_dac()`; override them if your hardware needs to handle volume or
   mute in software instead.
@@ -120,6 +123,80 @@ to be reconfigured to match.
 
 For everything else, the component implements the usual set of methods
 [as described here](/architecture/components/index#common-methods).
+
+### Going idle between streams
+
+Stopping a speaker and starting it again between two streams takes time and can cause gaps or clicks. A speaker that
+supports it can instead stay running with nothing to play, in `STATE_IDLE`, and play the next stream as soon as audio is
+written to it.
+
+#### Calling a speaker
+
+When a stream ends but more audio may follow, call `drain()` instead of `finish()`. A speaker without idle support
+treats `drain()` as `finish()`, so the caller does not need to know which kind it has. The stream has finished playing
+once either `is_stopped()` or `is_played_out()` returns true.
+
+- `is_running()` is true while idle, so it does not tell you whether audio is still playing.
+- An idle speaker is still running, so the next `play()` continues it without a `start()` call.
+- `is_played_out()` can be called from any task. It turns false as soon as `play()` writes audio, without waiting for
+  the speaker's loop, so new audio is never mistaken for a finished stream.
+
+The `speaker_source` media player calls `drain()` at the end of each track and treats a stopped or idle speaker as done
+playing (esphome/esphome#23640).
+
+#### Adding idle support to a speaker
+
+1. Override `drain()`. Keep the speaker running only when it is fine to hold the hardware; otherwise call `finish()`.
+   The `i2s_audio` speaker keeps running only with `timeout: never` and when no other speaker, and no microphone
+   other than a full duplex one, uses its I2S bus (esphome/esphome#23635). The mixer's source speakers keep running
+   only with `timeout: never` (esphome/esphome#23636).
+2. On the main loop, and only there, move `state_` to `STATE_IDLE` once every frame written has played, and back to
+   `STATE_RUNNING` when new audio arrives. Never enter `STATE_IDLE` after a `finish()` that will stop the speaker,
+   while stopping, or while paused.
+   Handle `STATE_IDLE` wherever `loop()` or `start()` checks `state_`, usually the same as `STATE_RUNNING`.
+3. Report every frame played through the audio output callbacks before entering `STATE_IDLE`, so a caller that counts
+   frames has the whole stream once the speaker is idle.
+4. Make `is_played_out()` false as soon as `play()` writes. `is_played_out()` returns
+   `state_ == STATE_IDLE && !has_unplayed_audio()`, and the protected `has_unplayed_audio()` returns
+   `has_buffered_data()` by default. If written audio can be somewhere `has_buffered_data()` does not see, such as DMA
+   buffers, a task's own buffer or another speaker further down the chain, override `has_unplayed_audio()` to include
+   it. It is called from other tasks, so it should only read atomics or other thread-safe state. If you do not
+   override it, `has_buffered_data()` is called from other tasks instead, so it must be thread-safe too. Count audio
+   as in flight before taking it out of the buffer, and check the buffer first in `has_unplayed_audio()`; otherwise
+   there is a moment when both checks find nothing while audio is still playing.
+
+```cpp
+#include <atomic>
+
+class MySpeaker : public speaker::Speaker, public Component {
+ public:
+  // play(), start(), stop() and has_buffered_data() as above
+
+  void set_drain_keeps_running(bool keep_running) { this->drain_keeps_running_ = keep_running; }
+  void drain() override {
+    if (!this->drain_keeps_running_) {
+      this->finish();
+    }
+  }
+
+ protected:
+  bool has_unplayed_audio() const override {
+    // Buffer first: the task adds to frames_in_dma_ before it takes audio out of the buffer
+    return this->has_buffered_data() || this->frames_in_dma_.load(std::memory_order_acquire) > 0;
+  }
+
+  std::atomic<uint32_t> frames_in_dma_{0};
+  bool drain_keeps_running_{false};
+};
+```
+
+A speaker that passes audio on to another speaker, such as `resampler` (esphome/esphome#23637) or `router`
+(esphome/esphome#23639), forwards `drain()` to that speaker once its own buffers are empty and that speaker has started,
+so the drain cannot cut off audio still on its way or cancel the start. It also counts that speaker in
+`has_unplayed_audio()`, so it is idle only while the speaker it feeds is idle too.
+
+`STATE_IDLE`, `is_played_out()`, `drain()` and `has_unplayed_audio()` are available in ESPHome 2026.12.0 and later
+(esphome/esphome#23634), together with the idle support in the components above.
 
 ### Notifying the audio DAC when audio starts
 

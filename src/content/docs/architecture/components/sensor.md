@@ -379,7 +379,7 @@ writes the `if (this->x_sensor_ != nullptr)` check by hand.
 
 #### Declaring and logging many sensors
 
-When a component logs two or more of its sensors in `dump_config()` in the order they are declared, declare them with
+When a component logs any of its sensors with `LOG_SENSOR` in `dump_config()`, even just one, declare them with
 `SUB_SENSORS(...)` from `sensor.h` instead of separate `SUB_SENSOR` and `LOG_SENSOR` lines. Each `(name, "Label")`
 entry gets the same member and setter that `SUB_SENSOR(name)` generates, and the macro adds `dump_sub_sensors_(TAG)`,
 which logs every entry in one call, as `LOG_SENSOR("  ", "Label", ...)` would:
@@ -399,9 +399,10 @@ void CSE7766Component::dump_config() {
 }
 ```
 
-The labels sit next to the members they describe, and the run takes less flash than separate `LOG_SENSOR` lines. The
-`//` after each entry keeps clang-format from packing the entries onto shared lines. A class has one run of up to 48
-entries, logged in the order listed; sensors that are logged elsewhere or in a different order keep `SUB_SENSOR`.
+The labels sit next to the members they describe, and the list takes less flash than separate `LOG_SENSOR` lines
+once more than one component uses it. The `//` after each entry keeps clang-format from packing the entries onto shared
+lines. A class has one list of up to 48 entries, logged in the order listed; sensors that `dump_config()` does not log
+keep `SUB_SENSOR`.
 `SUB_SENSORS` is available in ESPHome 2027.1.0 and later (esphome/esphome#23979).
 
 #### Skipping repeated values

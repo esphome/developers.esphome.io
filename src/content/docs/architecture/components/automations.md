@@ -513,7 +513,7 @@ When the listener is not one member function taking the parameters as they are, 
 
 ```python
 state = sensor.VALUE_LISTENERS.param("state")
-call = parent_ref(attr).set_sensor_state(cg.TemplateArguments(cg.float_), state)
+call = automation.parent_ref(attr).set_sensor_state(cg.TemplateArguments(cg.float_), state)
 sensor.register_value_listener(entity, call)
 ```
 
@@ -551,6 +551,12 @@ so RAM is never more than with runtime registration alone. When generated code h
 blocks are installed (from an external component's `to_code` or a setter it calls), the install keeps them and copies
 the flash entries onto that list. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners`
 and `register_*_listener()`, with no `add_on_*_callback()` method.
+
+`cg.EntityListeners` is available in ESPHome 2027.1.0 and later
+([esphome/esphome#23806](https://github.com/esphome/esphome/pull/23806)), with the button, switch and sensor listeners
+from [esphome/esphome#23807](https://github.com/esphome/esphome/pull/23807),
+[esphome/esphome#23815](https://github.com/esphome/esphome/pull/23815) and
+[esphome/esphome#23820](https://github.com/esphome/esphome/pull/23820).
 
 ### When to use which method
 

@@ -120,6 +120,10 @@ CONFIG_SCHEMA = cv.All(
 )
 ```
 
+To give the forwarding UART the source's settings in C++, call `uart.apply_inherited_settings(var, uart_id)` from
+`to_code`. It adds `set_baud_rate()`, `set_data_bits()`, `set_stop_bits()` and `set_parity()` on `var` with the values
+of the UART that `inherit_settings()` named for `uart_id`, following every hop.
+
 ## C++
 
 The C++ class for this example component is quite simple.
@@ -439,11 +443,13 @@ def _final_validate(config: ConfigType) -> None:
 FINAL_VALIDATE_SCHEMA = _final_validate
 ```
 
-`uart.claim_exclusive(config, owner, conf_key="uart_id")` is a plain function, not a coroutine. It claims the UART
+`uart.claim_exclusive(config, owner, conf_key="uart_id", scan_keys=None)` is a plain function, not a coroutine. It claims the UART
 that `config[conf_key]` names and rejects a second claim of that UART by the same owner, even under another key, any
-other component that names it by `uart_id` or `conf_key`, and a `dummy_receiver` in the UART's `debug`. `owner` is the
+other component that names it by one of `scan_keys` (`uart_id` and `conf_key` if not given), and a `dummy_receiver` in the UART's `debug`. `owner` is the
 component's top-level config key: the check skips that domain and keeps the claims per owner in
 `fv.full_config.get().data["uart_exclusive"]`.
+`scan_keys` leaves out keys under which other components name the same UART on purpose, for example the sensor
+platforms of the claiming component.
 Grouped CI builds share one bus between components, so in testing mode other components are not checked. `uart_tcp`
 uses it, and the `cdc_acm_uart` bridge platform claims both its `uart_id` and its `usb_cdc_acm_id` with the owner
 `bridge`, so a second bridge on the same UART or the same CDC-ACM interface is rejected.

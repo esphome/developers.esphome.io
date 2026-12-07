@@ -198,15 +198,17 @@ represents the above `cv.GenerateID()` contains both the `id` string and the cla
 example, this is `ExampleComponent`.
 
 `cg.new_component()` does two things. It creates the object with `cg.new_Pvariable(config[CONF_ID])`, which places it
-in static memory instead of on the heap, and it calls `cg.register_component(var, config)`, which generates
-`App.register_component(var)` in C++ so that the component's `setup`, `loop` and/or `update` methods are called
+in static memory instead of on the heap, and it calls `cg.register_component(var, config)`, which generates the C++
+that registers the component with the application so that its `setup`, `loop` and/or `update` methods are called
 correctly. Any further arguments go to the constructor, for example `await cg.new_component(config, parent)`. Template
 arguments go first, as with `cg.new_Pvariable()`: `await cg.new_component(config, template_args, parent)`. When the
 component's ID is under another key, name it with `id_key`, for example a light output declared under
 `CONF_OUTPUT_ID`: `await cg.new_component(config, id_key=CONF_OUTPUT_ID)`.
 
-Create every registered component this way, or with `cg.new_Pvariable()` followed by `cg.register_component()`. Do
-not create a component some other way and then register it, and do not inherit `Component` through a `virtual` base
+Create every registered component this way, or with `cg.new_Pvariable()` followed by `cg.register_component()`.
+`cg.Pvariable(id, SubClass.new(...))`, which drivers such as `ili9xxx` use to create a model-specific subclass, also
+places the object in static memory and may be registered the same way. Do not create a component some other way and
+then register it, and do not inherit `Component` through a `virtual` base
 class: the component list is moving into a table built when the firmware is compiled (esphome/esphome#23779), which
 needs each component in static memory with a plain `Component` base. `cg.new_component()` is available in ESPHome
 2027.1.0 and later (esphome/esphome#23782).

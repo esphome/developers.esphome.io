@@ -472,8 +472,8 @@ into a constant block in flash and points the entity's `LazyCallbackManager` at 
 Nothing is allocated for them, and the entity calls the list exactly as before:
 
 ```cpp
-// Generated (entity addresses shortened): one block per entity with listeners, installed once, just before the
-// components are set up
+// Generated (entity addresses shortened): one block per callback list with listeners, installed once, just
+// before the components are set up
 ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
     {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
      {{&esphome::callback_method_thunk<copy::CopySwitch, &copy::CopySwitch::on_source_state, bool>,

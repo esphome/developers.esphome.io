@@ -242,6 +242,44 @@ to the appropriate accessor instance which can be one of the following types:
 Refer to [this blog post](/blog/2026/11/18/addressable-light-now-backed-by-a-color-accessor/) for
 more information about color accessors.
 
+A driver that keeps its colors in a buffer can derive from `light::BufferedAddressableLight` instead. It holds the LED
+count in `num_leds_` and a `CorrectedBufferColorAccessor` in `internal_accessor_`, and provides `size()`,
+`get_traits()` (from the channel colors) and `clear_effect_data()`, so the driver does not write them again.
+
+The LED count and channel order never change, so the driver hands them to the protected `(ChannelColors, num_leds)`
+constructor. Code generation passes the LED count, and the channel order when the driver lets the user choose it
+(`esp32_rmt_led_strip`, `rp2040_pio_led_strip`); a driver with a fixed order, like `spi_led_strip`, writes its
+`ChannelColors` in the constructor itself. A driver that sets `num_leds_` itself before
+`setup()`, like `fastled`, uses the protected default constructor instead (RGB order `{0, 1, 2}`).
+
+The driver points the accessor at its buffer, then sets `accessor_` once the buffer is ready. `get_buffer_size_()`
+returns the size of the color data without the effect data. From `spi_led_strip` (esphome/esphome#23912):
+
+```cpp
+class SpiLedStrip final : public light::BufferedAddressableLight, public spi::SPIDevice<...> {
+  ...
+};
+
+SpiLedStrip::SpiLedStrip(uint16_t num_leds)
+    : BufferedAddressableLight({2, 1, 0, light::ChannelColors::RESERVED_WHITE}, num_leds) {}
+
+void SpiLedStrip::set_buffer(uint8_t *buffer) {
+  if (buffer == nullptr)
+    return;
+  this->internal_accessor_.color_data = buffer + COLOR_DATA_OFFSET;
+  this->internal_accessor_.effect_data = buffer + frame_size(this->num_leds_);
+}
+
+void SpiLedStrip::setup() {
+  if (!this->setup_check(this->internal_accessor_.color_data != nullptr, LOG_STR(ESP_LOG_MSG_ALLOC_FAIL)))
+    return;
+  ...
+  this->accessor_ = &this->internal_accessor_;
+}
+```
+
+`BufferedAddressableLight` is available in ESPHome 2027.1.0 and later (esphome/esphome#23910).
+
 A driver with a maximum refresh rate calls `throttle_show_()`, a protected helper on `AddressableLight`, at the start of
 `write_state()`. It returns true, with the frame queued for the next loop, until the interval has passed. An interval
 of 0 never holds a frame back, and the check stays correct when `micros()` wraps:

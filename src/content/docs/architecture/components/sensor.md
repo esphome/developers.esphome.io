@@ -409,6 +409,64 @@ nothing. `has_sensor()` tells whether the sensor is configured, and `get_sensor(
 also be used directly, for example in a `std::array` of per-target sensors. `SensorWithDedup` was added in ESPHome
 2026.11.0.
 
+#### Numbered groups of sensors
+
+Some devices report the same readings several times, such as one set per radar target or per channel. The user
+configures them as numbered keys (`target_1` to `target_3`), each holding the same sub-keys. Define the key names once
+with `cv.numbered_keys(template, count)`, which counts from 1 (pass `start=` to change that). Then
+`cv.indexed_keys(keys, schema)` adds those optional keys to a schema. In `to_code`, `indexed()` on the bound helper
+takes the same keys, creates each configured sub-key of each group and calls
+`hub.set_<prefix>_<key>_<domain>(index, entity)`, where `index` is the group's position from 0. `hub` is the object
+bound with `hub=` on the helper, or the `parent=` object when no hub is bound. Unlike a single call, `indexed()` builds
+the setter names itself, so the name given to `SUB_SENSOR_INDEXED` below must be `<prefix>_<key>`; search for that to
+find where it is set. For example, in `rd03d`:
+
+```python
+TARGET_KEYS = cv.numbered_keys("target_{}", MAX_TARGETS)
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(CONF_RD03D_ID): cv.use_id(RD03DComponent),
+    }
+).extend(cv.indexed_keys(TARGET_KEYS, TARGET_SCHEMA))
+
+
+async def to_code(config: ConfigType) -> None:
+    hub = await cg.get_variable(config[CONF_RD03D_ID])
+    sensors = sensor.sub_sensors(config, hub=hub)
+    await sensors.indexed(TARGET_KEYS, CONF_X, CONF_Y, CONF_SPEED, prefix="target")
+```
+
+On the C++ side, `SUB_SENSOR_INDEXED(name, array, field)` from `sensor.h` declares
+`set_<name>_sensor(uint8_t index, sensor::Sensor *)`, which stores the sensor in `this->array[index].field`. The class
+declares the array itself:
+
+```cpp
+struct TargetSensor {
+  sensor::Sensor *x{nullptr};
+  sensor::Sensor *y{nullptr};
+  sensor::Sensor *speed{nullptr};
+};
+
+class RD03DComponent final : public Component, public uart::UARTDevice {
+ public:
+  SUB_SENSOR_INDEXED(target_x, targets_, x)
+  SUB_SENSOR_INDEXED(target_y, targets_, y)
+  SUB_SENSOR_INDEXED(target_speed, targets_, speed)
+
+ protected:
+  std::array<TargetSensor, MAX_TARGETS> targets_{};
+};
+```
+
+When each group is a single entity rather than a set of sub-keys, call `indexed()` with only the groups and `prefix=`;
+`rd03d` does this for its per-target binary sensors with `set_target_binary_sensor(index, entity)`. For fields that are
+a `SensorWithDedup`, use `SUB_SENSOR_INDEXED_WITH_DEDUP(name, array, field)` from `sensor_with_dedup.h`.
+
+`indexed()` creates each group's entities in the order of the keys it is given. Pass `config_order=True` to create them
+in the order the user wrote them instead, so that a filter can use a sensor of the same group written above it. These
+helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#23917).
+
 #### Publishing optional readings
 
 A parser that fills a struct of `optional` fields, one per reading it found in a packet, publishes each field only

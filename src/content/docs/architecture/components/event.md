@@ -120,9 +120,9 @@ argument of `new_event()` or `register_event()`. Each entry is `"name": "type"` 
 async def to_code(config):
     var = await event.new_event(
         config,
-        event_types=["press", "rotate_left", "rotate_right"],
+        event_types=["multi_press", "rotate_left", "rotate_right"],
         variables={
-            "number_of_presses": {"type": "int", "event_types": ["press"]},
+            "press_count": {"type": "int", "event_types": ["multi_press"]},
             "steps": {"type": "int", "event_types": ["rotate_left", "rotate_right"]},
         },
     )
@@ -140,7 +140,7 @@ set the values with `data:` of `event.trigger`, and each `on_event` automation g
 In C++, pass each value with the index of its variable, its place in `variables`:
 
 ```cpp
-enum DimmerVariable : uint8_t { DIMMER_NUMBER_OF_PRESSES, DIMMER_STEPS };  // order of variables= in __init__.py
+enum DimmerVariable : uint8_t { DIMMER_PRESS_COUNT, DIMMER_STEPS };  // order of variables= in __init__.py
 
 void MyEvent::loop() {
   const int32_t steps = this->read_steps_();

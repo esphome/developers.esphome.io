@@ -214,6 +214,21 @@ format_hex_to(hex, serial);         // "1a2b3c4d"
 format_hex_pretty_to(hex, serial);  // "1A2B3C4D", no separators
 ```
 
+For parsing a number from text, `parse_number<T>()` (in `esphome/core/helpers.h`) takes an integer type or `float`
+and returns an `optional<T>`, which is empty when the whole string is not a valid number in range. It accepts a
+`StringRef` directly, such as an MQTT payload or a trigger's `StringRef` argument, so there is no need to call
+`.c_str()` or convert to `std::string` first. Text up to 31 characters is parsed from a stack buffer without building a
+`std::string`; longer text falls back to a temporary `std::string`:
+
+```cpp
+// payload is a StringRef
+auto value = parse_number<float>(payload);
+if (value.has_value())
+  this->publish_state(*value);
+```
+
+The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:

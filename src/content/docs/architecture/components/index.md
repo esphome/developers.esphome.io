@@ -205,6 +205,29 @@ cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_range(
 Both bounds are inclusive; for an exclusive bound, keep `cv.All()` with `cv.Range()` and pass `min_included=False` or
 `max_included=False`. `cv.time_period_range()` is available in ESPHome 2027.1.0 and later (esphome/esphome#23905).
 
+Three shortcuts cover the common hardware limits: a positive time period that fits the C++ field it is stored in.
+`cv.uint16_milliseconds(min=None)` allows at most 65535ms, `cv.uint16_seconds(min=None)` at most 65535s, and
+`cv.uint32_microseconds(min=None)` at most 4294967295us. Each is `cv.time_period_range()` of the matching
+`cv.positive_time_period_milliseconds`, `cv.positive_time_period_seconds` or `cv.positive_time_period_microseconds`,
+so `to_code` gets that validator's type and the bounds are inclusive. `min` is a string with a unit or a
+`TimePeriod`, and may be left out:
+
+```python
+# Before
+cv.Optional(CONF_TIMING_BUDGET): cv.All(
+    cv.positive_time_period_microseconds,
+    cv.Range(
+        min=cv.TimePeriod(microseconds=20000),
+        max=cv.TimePeriod(microseconds=4294967295),
+    ),
+),
+
+# After
+cv.Optional(CONF_TIMING_BUDGET): cv.uint32_microseconds(min="20000us"),
+```
+
+All three are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
+
 #### Code generation
 
 The `to_code` method is called after the entire configuration has been validated. It is given the parsed `config`

@@ -320,8 +320,8 @@ async def to_code(config):
 `sensor.sub_sensors(config)` binds the configuration once. Each call with a key and a setter creates the sensor
 whenever `key` is present in the configuration and passes it to `setter`. It returns the new sensor, or `None` only
 when the key is absent, so the result can be used directly as a condition when a configured sensor needs more setup.
-Always write the setter out at the call site as shown. Do not build its name with `getattr` and an f-string: an
-explicit setter can be found with a search, reviewers can see it, and any setter name works.
+The `dht` setters are named after their keys, so they can also be left out with the default setter described below.
+Do not build a setter name with `getattr` and an f-string; use the default setter instead.
 
 The same helper exists for every entity type that has a `SUB_*` macro: `binary_sensor.sub_binary_sensors()`,
 `text_sensor.sub_text_sensors()`, `button.sub_buttons()`, `switch.sub_switches()`, `number.sub_numbers()` and
@@ -329,6 +329,26 @@ The same helper exists for every entity type that has a `SUB_*` macro: `binary_s
 `parent=` and it is set on each entity before the setter runs. Extra arguments for the entity, such as
 `min_value` for a number or `options` for a select, go on each call. These helpers were added in ESPHome 2026.10.0;
 older code writes each entity as an `if` block around `new_sensor()` and `cg.add()`.
+
+When the setter is named after the key, leave it out. Bind the object that owns the setters with `hub=`, and each
+call uses `set_<key>_<domain>` on it (`set_power_sensor`, `set_restart_button`); with only `parent=` bound, the setter
+is looked up on the parent. `.each(*keys)` creates several keys at once and returns a list in the same order, with
+the new entity or `None` for each key. For example, in `delta_wallbox`:
+
+```python
+# Before
+sensors = sensor.sub_sensors(config)
+await sensors(CONF_CHARGER_STATE, hub.set_charger_state_sensor)
+await sensors(CONF_MAX_CURRENT, hub.set_max_current_sensor)
+await sensors(CONF_POWER, hub.set_power_sensor)
+
+# After
+await sensor.sub_sensors(config, hub=hub).each(CONF_CHARGER_STATE, CONF_MAX_CURRENT, CONF_POWER)
+```
+
+Pass a setter when its name does not follow the key, and `None` when the hub keeps no pointer to the entity. A call
+that passes extra constructor arguments still names its setter, because those arguments come after it. The default
+setter is available in ESPHome 2027.1.0 and later (esphome/esphome#23914).
 
 On the C++ side, your component holds a pointer per reading and publishes to whichever ones the user configured. Rather
 than writing those members and setters out by hand, use the `SUB_SENSOR(name)` macro from `sensor.h`, which generates a

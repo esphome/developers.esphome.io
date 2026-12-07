@@ -246,13 +246,14 @@ A driver that keeps its colors in a buffer can derive from `light::BufferedAddre
 count in `num_leds_` and a `CorrectedBufferColorAccessor` in `internal_accessor_`, and provides `size()`,
 `get_traits()` (from the channel colors) and `clear_effect_data()`, so the driver does not write them again.
 
-The LED count and channel order never change, so code generation passes them as constructor arguments and the driver
-hands them to the protected `(ChannelColors, num_leds)` constructor. A driver that sets `num_leds_` itself before
+The LED count and channel order never change, so the driver hands them to the protected `(ChannelColors, num_leds)`
+constructor. Code generation passes the LED count, and the channel order when the driver lets the user choose it
+(`esp32_rmt_led_strip`, `rp2040_pio_led_strip`); a driver with a fixed order, like `spi_led_strip`, writes its
+`ChannelColors` in the constructor itself. A driver that sets `num_leds_` itself before
 `setup()`, like `fastled`, uses the protected default constructor instead (RGB order `{0, 1, 2}`).
 
 The driver points the accessor at its buffer, then sets `accessor_` once the buffer is ready. `get_buffer_size_()`
-returns the size of the color data without the effect data. From `spi_led_strip`, as esphome/esphome#23912 moves it
-to this base:
+returns the size of the color data without the effect data. From `spi_led_strip` (esphome/esphome#23912):
 
 ```cpp
 class SpiLedStrip final : public light::BufferedAddressableLight, public spi::SPIDevice<...> {

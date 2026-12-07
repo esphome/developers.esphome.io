@@ -467,13 +467,13 @@ When each automation needs its own stored value next to it, such as a threshold 
 ### Entity automations and listeners in flash
 
 Use this for an entity type whose automations and listeners are known at build time, such as a button's `on_press`,
-a switch's `on_state` or a sensor's `on_value`. Code generation puts each entity's listeners into one constant block in
-flash and points the entity's existing `LazyCallbackManager` at it after every automation is built. Nothing is
-allocated for them, and the entity calls the list exactly as before:
+a switch's `on_state` or a sensor's `on_value`. Code generation puts the listeners of each callback list of each entity
+into a constant block in flash and points the entity's `LazyCallbackManager` at it after every automation is built.
+Nothing is allocated for them, and the entity calls the list exactly as before:
 
 ```cpp
-// Generated (entity addresses shortened): one block per entity with listeners, installed once at the end of the
-// generated setup
+// Generated (entity addresses shortened): one block per entity with listeners, installed once, just before the
+// components are set up
 ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
     {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
      {{&esphome::callback_method_thunk<copy::CopySwitch, &copy::CopySwitch::on_source_state, bool>,
@@ -497,11 +497,12 @@ _CALLBACK_AUTOMATIONS = (
 )
 ```
 
-With `listeners=`, the only `forwarder` allowed is `TriggerOnTrueForwarder` or `TriggerOnFalseForwarder`; give any other
-filter as `params`, `forward` and `when`. `member_without=(define, member)` sends the listeners to another member when
-`define` is not set, as a sensor's `on_raw_value` uses `callback_` in builds without filters.
+With `listeners=`, the only `forwarder` allowed is `TriggerOnTrueForwarder` or `TriggerOnFalseForwarder`, on its own;
+give any other filter as `params`, `forward` and `when`. `member_without=(define, member)` sends the listeners to
+another member when `define` is not set, as a sensor's `on_raw_value` uses `callback_` in builds without filters.
 
-A component that follows an entity adds a member function of its own from `to_code`; it gets the published value:
+A component that follows an entity registers one of its own member functions from `to_code`; it is called with the
+callback's parameters (for a switch, the new state):
 
 ```python
 source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
@@ -509,23 +510,25 @@ switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state
 ```
 
 When the listener is not one member function taking the parameters as they are, pass a call built with
-`automation.parent_ref()` and the listener's `param()` instead; it runs from a shared generated function:
+`automation.parent_ref()` and the listener's `param()` instead, for example when a lambda changes the value first; it
+runs from a shared generated function:
 
 ```python
 state = sensor.VALUE_LISTENERS.param("state")
-call = automation.parent_ref(attr).set_sensor_state(cg.TemplateArguments(cg.float_), state)
+call = automation.parent_ref(zb_attr).set_attr(cg.TemplateArguments(value_type), CallExpression(lambda_, state))
 sensor.register_value_listener(entity, call)
 ```
 
-Each entry gets the published value. A block is live from the end of the generated setup, so a listener that needs its
-own component set up returns early until `this->is_ready()`.
+Each entry is called with the list's parameters. The blocks are installed at the end of the generated code, before any
+component's `setup()` runs, so a listener can be called before its own component is set up; one that needs that
+returns early until `this->is_ready()`.
 
 Listeners run in two groups. First come the YAML automations and the other entries registered without `follower=True`,
 in the order code generation added them. Then come the entries registered with `follower=True`, in the order they were
-registered. That order is not otherwise defined, so a follower must not depend on running before or after another
-follower of the same entity. Pass `follower=True` for a listener that mirrors the entity, such as a copy entity or an
-MQTT companion, so it runs after the entity's automations. Callbacks a `setup()` still adds at run time run after the
-whole block.
+registered. Which component registers first depends on the order code generation runs them, so a follower must not
+depend on running before or after another follower of the same entity. Pass `follower=True` for a listener that must
+run after the entity's automations, such as one a component's `setup()` used to add (the copy switch) or an MQTT
+companion. Callbacks a `setup()` still adds at run time run after the whole block.
 
 An MQTT companion registers through `mqtt.register_companion_listener()`, which passes `follower=True` for it:
 
@@ -535,7 +538,8 @@ mqtt.register_companion_listener(STATE_LISTENERS, var, mqtt_, mqtt.MQTTSwitchCom
 
 #### C++
 
-The entity keeps its `LazyCallbackManager` member and lets the generated `setup()` reach it:
+The callback list must be a `LazyCallbackManager` (switch and sensor changed theirs from `EntityCallbackManager`), and
+the entity lets the generated `setup()` reach it:
 
 ```cpp
 class Switch : public EntityBase {
@@ -548,9 +552,9 @@ class Switch : public EntityBase {
 
 `add_on_state_callback()` keeps working: the first runtime add on an entity copies its flash entries into a heap block,
 so RAM is never more than with runtime registration alone. When generated code has already added callbacks before the
-blocks are installed (from an external component's `to_code` or a setter it calls), the install keeps them and copies
-the flash entries onto that list. A **new** entity type has no existing callers, so it gets only `cg.EntityListeners`
-and `register_*_listener()`, with no `add_on_*_callback()` method.
+blocks are installed (from an external component's `to_code` or a setter it calls), the install keeps them: it builds
+one heap block with the flash entries first and those callbacks after them. A **new** entity type has no existing
+callers, so it gets only `cg.EntityListeners` and `register_*_listener()`, with no `add_on_*_callback()` method.
 
 `cg.EntityListeners` is available in ESPHome 2027.1.0 and later
 ([esphome/esphome#23806](https://github.com/esphome/esphome/pull/23806)), with the button, switch and sensor listeners

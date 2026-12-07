@@ -19,8 +19,7 @@ DEPENDENCIES = ["ethernet"]
 
 
 async def to_code(config):
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     await ethernet.register_connect_state_listener(var)
 ```
 

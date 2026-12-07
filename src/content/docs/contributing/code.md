@@ -396,6 +396,43 @@ keep them in flash either way. Mark constant arrays `PROGMEM` and read them with
 `progmem_read_byte()` from `esphome/core/hal.h`, which are a plain `memcpy` and dereference elsewhere, so no `#ifdef`
 is needed.
 
+A struct in flash cannot be read directly on the ESP8266: only aligned 32-bit reads work there, and the byte and
+16-bit reads of its smaller fields fault. To read one whole table entry or config struct, use `progmem_load()`, which
+works on every platform and takes any trivially copyable type with a default constructor. On the ESP8266 it returns a
+copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a `const` reference to the object itself and
+copies nothing. Bind the result with `const auto &`:
+
+```cpp
+const auto &entry = progmem_load(&PRESETS[i]);
+```
+
+A helper that passes the result on returns `progmem_ref_t<T>`, which is `T` on the ESP8266 and `const T &` elsewhere:
+
+```cpp
+// Before
+ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
+  ThermostatPresetEntry entry;
+  progmem_memcpy(&entry, &this->preset_config_[index], sizeof(entry));
+  return entry;
+}
+
+// After
+progmem_ref_t<ThermostatPresetEntry> ThermostatClimate::preset_entry_(uint8_t index) const {
+  return progmem_load(&this->preset_config_[index]);
+}
+```
+
+Bytes handed to a bus or to DMA must be in RAM, so copy the entry into a local first. Off the ESP8266 the reference
+points into flash, which some chips cannot DMA from:
+
+```cpp
+const I2CRegValue entry = progmem_load(&table[i]);
+```
+
+Do not return `&table[i]` or a `const T *` to save the copy: callers would read through it directly and fault on the
+ESP8266. Return `progmem_ref_t<T>` instead. `progmem_load()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#23899).
+
 #### String tables in flash
 
 A fixed set of strings looked up by index, such as mode or state names, goes in a `PROGMEM_STRING_TABLE`. It packs

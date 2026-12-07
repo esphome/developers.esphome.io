@@ -464,6 +464,104 @@ Prefer a callback (above) when the parent already has a callback list for the ev
 
 When each automation needs its own stored value next to it, such as a threshold the hub compares against, build the automations one at a time with `automation.new_automation(args, conf)` and pass each one to the hub's own setter with that value. It returns the `Automation<args>` with its actions and no trigger.
 
+### Entity automations and listeners in flash
+
+Use this for an entity type whose automations and listeners are known at build time, such as a button's `on_press`,
+a switch's `on_state` or a sensor's `on_value`. Code generation puts the listeners of each callback list of each entity
+into a constant block in flash and points the entity's `LazyCallbackManager` at it after every automation is built.
+Nothing is allocated for them, and the entity calls the list exactly as before:
+
+```cpp
+// Generated (entity addresses shortened): one block per callback list with listeners, installed once, just
+// before the components are set up
+ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
+    {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
+     {{&esphome::callback_method_thunk<copy::CopySwitch, &copy::CopySwitch::on_source_state, bool>,
+       static_cast<copy::CopySwitch *>(::the_copy)}}}};
+esphome::callback_blocks_install(&esphome__listener_blocks, 1);
+```
+
+#### Python
+
+Declare the listeners once per manager with `cg.EntityListeners`, point the automation entries at them with
+`listeners=`, and give other components a `register_*_listener()` wrapper:
+
+```python
+STATE_LISTENERS = cg.EntityListeners(Switch, "state_callback_", [(cg.bool_, "state")])
+
+_CALLBACK_AUTOMATIONS = (
+    automation.CallbackAutomation(CONF_ON_STATE, args=[(bool, "x")], listeners=STATE_LISTENERS),
+    automation.CallbackAutomation(
+        CONF_ON_TURN_ON, forwarder=automation.TriggerOnTrueForwarder, listeners=STATE_LISTENERS
+    ),
+)
+```
+
+With `listeners=`, the only `forwarder` allowed is `TriggerOnTrueForwarder` or `TriggerOnFalseForwarder`, on its own;
+give any other filter as `params`, `forward` and `when`. `member_without=(define, member)` sends the listeners to
+another member when `define` is not set, as a sensor's `on_raw_value` uses `callback_` in builds without filters.
+
+A component that follows an entity registers one of its own member functions from `to_code`; it is called with the
+callback's parameters (for a switch, the new state):
+
+```python
+source = await cg.add_variable(var.set_source_switch, config[CONF_SOURCE_ID])
+switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state"), follower=True)
+```
+
+When the listener is not one member function taking the parameters as they are, pass a call built with
+`automation.parent_ref()` and the listener's `param()` instead, for example when a lambda changes the value first; it
+runs from a shared generated function:
+
+```python
+state = sensor.VALUE_LISTENERS.param("state")
+call = automation.parent_ref(zb_attr).set_attr(cg.TemplateArguments(value_type), CallExpression(lambda_, state))
+sensor.register_value_listener(entity, call)
+```
+
+Each entry is called with the list's parameters. The blocks are installed at the end of the generated code, before any
+component's `setup()` runs, so a listener can be called before its own component is set up; one that needs that
+returns early until `this->is_ready()`.
+
+Listeners run in two groups. First come the YAML automations and the other entries registered without `follower=True`,
+in the order code generation added them. Then come the entries registered with `follower=True`, in the order they were
+registered. Which component registers first depends on the order code generation runs them, so a follower must not
+depend on running before or after another follower of the same entity. Pass `follower=True` for a listener that must
+run after the entity's automations, such as one a component's `setup()` used to add (the copy switch) or an MQTT
+companion. Callbacks a `setup()` still adds at run time run after the whole block.
+
+An MQTT companion registers through `mqtt.register_companion_listener()`, which passes `follower=True` for it:
+
+```python
+mqtt.register_companion_listener(STATE_LISTENERS, var, mqtt_, mqtt.MQTTSwitchComponent, "on_switch_state")
+```
+
+#### C++
+
+The callback list must be a `LazyCallbackManager` (switch and sensor changed theirs from `EntityCallbackManager`), and
+the entity lets the generated `setup()` reach it:
+
+```cpp
+class Switch : public EntityBase {
+  ESPHOME_FRIEND_GENERATED_SETUP;  // friend void ::setup() and ::original_setup()
+  ...
+ protected:
+  LazyCallbackManager<void(bool)> state_callback_{};
+};
+```
+
+`add_on_state_callback()` keeps working: the first runtime add on an entity copies its flash entries into a heap block,
+so RAM is never more than with runtime registration alone. When generated code has already added callbacks before the
+blocks are installed (from an external component's `to_code` or a setter it calls), the install keeps them: it builds
+one heap block with the flash entries first and those callbacks after them. A **new** entity type has no existing
+callers, so it gets only `cg.EntityListeners` and `register_*_listener()`, with no `add_on_*_callback()` method.
+
+`cg.EntityListeners` is available in ESPHome 2027.1.0 and later
+([esphome/esphome#23806](https://github.com/esphome/esphome/pull/23806)), with the button, switch and sensor listeners
+from [esphome/esphome#23807](https://github.com/esphome/esphome/pull/23807),
+[esphome/esphome#23815](https://github.com/esphome/esphome/pull/23815) and
+[esphome/esphome#23820](https://github.com/esphome/esphome/pull/23820).
+
 ### When to use which method
 
 | Scenario | Method | Example |
@@ -476,6 +574,7 @@ When each automation needs its own stored value next to it, such as a threshold 
 | Registration takes extra arguments | `build_trigger_callback` | [`mqtt on_message`](https://github.com/esphome/esphome/blob/dev/esphome/components/mqtt/__init__.py) -- the component passes the lambda to `subscribe(topic, callback, qos)`, filtered on the configured payload |
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
+| An entity type's automations and listeners, all known at build time | `cg.EntityListeners` | `switch on_state` -- the switch's listeners in one block in flash ([esphome/esphome#23815](https://github.com/esphome/esphome/pull/23815), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
 | Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |

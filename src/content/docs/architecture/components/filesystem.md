@@ -110,7 +110,8 @@ so the data written reaches the media before a restart. Calls after `on_shutdown
 
 Without `vfs_path`, every call must come from the main loop. A call made from a log callback during another call on the same filesystem,
 including a call on a `File` or `Dir`, returns `FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of
-that call. A `close()` refused this way keeps the handle open, and a handle destroyed or reassigned during the call is
+that call. So does a call made while the same task holds the storage device, such as from a log callback while the
+device's driver works in its `loop()`. A `close()` refused this way keeps the handle open, and a handle destroyed or reassigned during the call is
 closed when that call returns. `unmount()` returns the first error
 from closing the open handles. A call can take hundreds of milliseconds on an SD card, and `format()` or `space()`
 several seconds on a large one, so spread large transfers over several loop passes.
@@ -124,7 +125,9 @@ and so on) below a mount point such as `/sdcard`, on any task. `Filesystem::get_
 - Every call, including the C library ones, then holds `mutex()`, a recursive FreeRTOS mutex. A call on the main loop
   waits for a call running on another task, and feeds the watchdog while it waits. Hold `mutex()` to make several
   calls without another task's calls in between. Without `vfs_path`, `mutex()` is a `NullMutex`.
-- A call from a log callback during another call on the same task still returns `FS_ERROR_BUSY`.
+- A call from a log callback during another call on the same task, or while the same task holds the storage device,
+  still returns `FS_ERROR_BUSY`; a C library call then fails with `EBUSY`. Both are refused before the call waits for
+  `mutex()`, which another task can hold while it waits for the device.
 - The C library has 4 files and 2 directories of its own, added to the filesystem's pools. A component that keeps
   more open through the C library calls `request_vfs_handles(filesystem_id, files, dirs)` from its `to_code()`.
 - A component that needs the C library calls `require_vfs_path(filesystem_id)` from its final validation, which fails

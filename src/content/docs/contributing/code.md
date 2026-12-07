@@ -850,7 +850,8 @@ In general, we try to avoid use of external libraries.
   is used **exclusively** to **print values** determined during `setup()` -- nothing more.
 - For time tracking, use `App.get_loop_component_start_time()` rather than `millis()`. Hardware time reads are slow
   and repeated calls from multiple components degrades loop performance. The cached loop start time is sufficient for
-  most timing needs.
+  most timing needs. For work that may run at most once per interval, use `RateLimiter` (see
+  [Quick rule of thumb](/architecture/components/advanced/#quick-rule-of-thumb)).
 
     > [!WARNING]
     > **Time Caching**

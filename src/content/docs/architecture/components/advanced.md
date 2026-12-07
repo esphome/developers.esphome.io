@@ -295,6 +295,33 @@ this->high_freq_.set(!this->has_reached_target());
 
 `set()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23030).
 
+For work that may run at most once per interval, such as a warning that could otherwise repeat every loop, use a
+`RateLimiter<INTERVAL_MS>` member from `esphome/core/helpers.h` instead of a timestamp and a "first time" flag. It is
+4 bytes, stays correct when `millis()` wraps, and lets the first call pass (unless that call lands in the last interval
+before the 49.7-day `millis()` wrap; it then waits at most one interval). Pass the time in, normally
+`App.get_loop_component_start_time()`:
+
+```cpp
+// Before
+static constexpr uint32_t WARNING_INTERVAL_MS = 60000;
+uint32_t now = App.get_loop_component_start_time();
+if (this->drop_warned_ && now - this->last_drop_warning_ms_ < WARNING_INTERVAL_MS)
+  return;
+this->drop_warned_ = true;
+this->last_drop_warning_ms_ = now;
+
+// After
+RateLimiter<WARNING_INTERVAL_MS> drop_warning_;  // member
+
+if (!this->drop_warning_.allow(App.get_loop_component_start_time()))
+  return;
+```
+
+`allow(now)` returns true and starts a new interval when the interval has passed. For an action that can fail, check
+`ready(now)` first and call `mark(now)` only after it succeeded, so a failed attempt is retried on the next loop.
+`reset()` lets the next call pass, with the same wrap caveat as the first call. `RateLimiter` is available in ESPHome
+2027.1.0 and later (esphome/esphome#23908).
+
 ### Why `loop()` wins for sub-second work
 
 Each main-loop tick has two phases. **Phase A** runs every tick (drains wake notifications, runs due scheduler entries, feeds the watchdog). **Phase B** runs the component list only when `loop_interval_` elapsed, `HighFrequencyLoopRequester` is active, or a `wake_loop_*` raised the flag. A `set_interval(N)` with `N` smaller than (or unaligned with) `loop_interval_` forces extra Phase A wakes that each pay scheduler-dispatch + WDT-feed cost — often more than the work itself.

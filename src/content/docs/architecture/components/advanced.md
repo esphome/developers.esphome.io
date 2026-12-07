@@ -549,8 +549,7 @@ CONFIG_SCHEMA = cv.Schema({...}).extend(preferences.storage_schema())
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     cg.add(var.set_id_hash(fnv1_hash(str(config[CONF_ID]))))
     cg.add(var.set_in_flash(preferences.is_in_flash(config[CONF_STORAGE])))
 ```

@@ -831,6 +831,9 @@ In general, we try to avoid use of external libraries.
 
   The factory can also be a container type, such as `core_data_accessor(DOMAIN, set[str])`. It is available in
   ESPHome 2026.12.0 and later (esphome/esphome#23603).
+- Create and register a component in `to_code` with `var = await cg.new_component(config)` instead of
+  `cg.new_Pvariable()` followed by `cg.register_component()`; further arguments go to the constructor. See
+  [Code generation](/architecture/components/#code-generation) (ESPHome 2027.1.0 and later, esphome/esphome#23782).
 - Read the target's framework version with `CORE.framework_version`, a `cv.Version` that sits next to
   `CORE.target_platform` and `CORE.target_framework`, instead of `CORE.data[KEY_CORE][KEY_FRAMEWORK_VERSION]`
   (ESPHome 2026.12.0 and later, esphome/esphome#22881). For example:

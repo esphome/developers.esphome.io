@@ -26,8 +26,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     hub = await cg.get_variable(config[gps.CONF_GPS_ID])
     await gps.register_listener(hub, var)
 ```

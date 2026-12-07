@@ -341,8 +341,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 ```
 
 The template argument is the size of the RX ring in bytes. Make it hold every byte that can arrive before the reader

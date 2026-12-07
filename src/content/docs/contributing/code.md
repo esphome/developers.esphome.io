@@ -229,6 +229,26 @@ if (value.has_value())
 
 The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
 
+#### Building and parsing JSON
+
+`json::build_json()` and `json::parse_json()` (`esphome/components/json/json_util.h`) take any lambda and call it for
+the length of the call without copying it, so its captures never allocate. Pass the lambda straight in; do not wrap
+it in a `json::json_build_t` or `json::json_parse_t` (`std::function`), which allocates on the heap once its captures
+grow past 8 bytes:
+
+```cpp
+// Bad - the std::function copy allocates on every frame
+json::json_parse_t f = [this, data, len](JsonObject root) { return this->handle_(root, data, len); };
+json::parse_json(data, len, f);
+
+// Good - called in place, nothing allocated
+json::parse_json(data, len, [this, data, len](JsonObject root) { return this->handle_(root, data, len); });
+```
+
+The parse callback returns `bool`, which `parse_json()` passes back. The `std::function` overloads remain for function
+pointers and existing code. Passing a lambda to `parse_json()` without an allocation needs ESPHome 2027.1.0 or later
+(esphome/esphome#23966); `build_json()` already works this way.
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:

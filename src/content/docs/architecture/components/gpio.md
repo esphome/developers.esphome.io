@@ -64,6 +64,24 @@ The `void set_output_pin(GPIOPin *pin)` method is implemented to allow setting t
 Finally, the component implements the usual set of methods [as described here](/architecture/components/index#common-methods). This is all
 that's required for our minimal GPIO component!
 
+### Setting up an output pin
+
+An output pin is set up and then driven to its idle level before the driver uses it. `setup_output_pin()` from
+`esphome/core/gpio_pin.h` does both in one call. The second argument is the level to drive, written with
+`digital_write()`, so the pin's `inverted:` option applies to it:
+
+```cpp
+void TLC5947::setup() {
+  setup_output_pin(this->data_pin_, true);
+  setup_output_pin(this->clock_pin_, true);
+  setup_output_pin(this->lat_pin_, true);
+  setup_output_pin(this->outenable_pin_, false);  // optional
+}
+```
+
+It does nothing when the pin is null, so an optional pin needs no check. It is available in ESPHome 2026.12.0 and
+later (esphome/esphome#23016).
+
 ### Pulsing a reset pin
 
 Many chips have an active-low reset pin that is pulsed once before they are configured. `pulse_reset()` from
@@ -79,8 +97,67 @@ void SSD1306::init_reset_() { pulse_reset(this->reset_pin_, {.high_before_ms = 1
 - `high_after_ms`: drive the pin high again and wait this long for the chip to start.
 
 The call blocks for the whole sequence, and does nothing when the pin is null, so an optional reset pin needs no
-check. The waits use `delay()`, so for pulses shorter than one RTOS tick keep a `delayMicroseconds()` sequence.
+check. The waits use `delay()`, so for pulses shorter than one RTOS tick use
+[`pulse_pin()`](#pulsing-a-clock-latch-or-strobe-pin).
 It is available in ESPHome 2026.11.0 and later (esphome/esphome#21470).
+
+### Pulsing a clock, latch or strobe pin
+
+`pulse_pin()` from `esphome/core/gpio_pin.h` drives a pin to a level for a number of microseconds, then to the
+opposite level. Use it for bit-banged clocks, latches and short reset pulses in place of a write, delay, write
+sequence:
+
+```cpp
+void BP5758D::write_bit_(bool value) {
+  this->data_pin_->digital_write(value);
+  delayMicroseconds(BP5758D_DELAY);
+  pulse_pin(this->clock_pin_, true, BP5758D_DELAY);
+  delayMicroseconds(BP5758D_DELAY);
+}
+```
+
+Pass `false` for an active-low pulse, such as `pulse_pin(this->load_pin_, false, 10)`. Leave out the width to write
+the two levels back to back. The call blocks for the pulse. Unlike `pulse_reset()`, it does not set up the pin or
+check it for null, so set the pin up in `setup()` and pass only a configured pin.
+It is available in ESPHome 2026.12.0 and later (esphome/esphome#23032).
+
+### Waking the loop from a pin interrupt
+
+Many chips raise an interrupt line when they have data or an event, and the driver only needs its `loop()` to run
+so it can read the chip over the bus. `setup_wake_interrupt()` from `esphome/core/gpio.h` sets up the pin and
+attaches an interrupt that calls `enable_loop_soon_any_context()` on the component, so the component needs no
+handler of its own:
+
+```cpp
+void DS3231Component::setup() {
+  // ...
+  // INT/SQW is open drain and active low: a falling edge means an enabled alarm matched.
+  setup_wake_interrupt(this->interrupt_pin_, this, gpio::INTERRUPT_FALLING_EDGE);
+}
+```
+
+The pin is a `GPIOPin *`, so the config can take a pin from an I/O expander too. It returns `true` when the
+interrupt is attached, and `false` when the pin is null or comes from an expander, which cannot raise an interrupt
+and has to be polled:
+
+```cpp
+if (setup_wake_interrupt(this->drdy_pin_, this, gpio::INTERRUPT_RISING_EDGE)) {
+  this->drdy_use_isr_ = true;
+  this->stop_poller();
+}
+```
+
+When the pin is already set up, or the interrupt is attached later or attached again, call
+`attach_wake_interrupt()` with an `InternalGPIOPin *` that is not null:
+
+```cpp
+attach_wake_interrupt(this->gdo0_pin_, this, gpio::INTERRUPT_RISING_EDGE);
+```
+
+Every caller shares one interrupt handler, so the firmware holds one copy in IRAM instead of one per component.
+Write your own handler only when it must do more than wake the loop, such as record a timestamp; see
+[Waking from ISR](/architecture/components/advanced/#waking-from-isr). Both are available in ESPHome 2026.12.0 and
+later (esphome/esphome#23625).
 
 ## Providing pins from a GPIO expander
 

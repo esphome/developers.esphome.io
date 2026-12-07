@@ -53,8 +53,7 @@ In `to_code`, use `build_callback_automation`:
 
 ```python
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     for conf in config.get(CONF_ON_STATE, []):
         await automation.build_callback_automation(
             var, "add_on_state_callback", [(bool, "x")], conf
@@ -291,8 +290,7 @@ In `to_code`, use `build_automation`:
 
 ```python
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     for conf in config.get(CONF_ON_TURN_ON, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(trigger, [], conf)
@@ -337,6 +335,56 @@ class TurnOnTrigger final : public Trigger<> {
 
 The trigger needs to track mutable state (`last_on_`) across callback invocations. A forwarder struct must contain only a single `Automation*` field -- it cannot store extra state. When the trigger logic requires additional fields, use a `Trigger` subclass instead. The `Trigger` base class manages the connection to the `Automation` object.
 
+#### Triggers that are components
+
+A trigger with no arguments that is also a `Component`, fired from `setup()`, `on_shutdown()` or `loop()` like the core `on_boot`, `on_shutdown` and `on_loop`, is built with `build_component_automation`. It creates and registers `component_class`, templated on a generated function and, when `priority` is given, on the priority's float bit pattern. The function runs the actions directly when they are all inline and no `automation_id` was set by hand, with no `Automation` or action objects; otherwise it triggers their `Automation`. A `trigger_id` set by hand keeps the `CONF_TRIGGER_ID` Trigger, so lambdas can still use it:
+
+```python
+StartupCallback = cg.esphome_ns.class_("StartupCallback", cg.Component)
+
+for conf in config.get(CONF_ON_BOOT, []):
+    await automation.build_component_automation(conf, StartupCallback, conf[CONF_PRIORITY])
+```
+
+`StartupCallback`, `ShutdownCallback` and `LoopCallback` are in `esphome/core/base_automation.h`. Generated:
+
+```cpp
+// on_boot with priority: 800; 0x44480000 is 800.0f
+new(startuptrigger_id) StartupCallback<esphome__startuptrigger_id__fn, 0x44480000u>();
+App.register_component_(startuptrigger_id, 3);
+```
+
+The component is registered before the actions are built, so it keeps its place among components with the same setup priority.
+
+A trigger whose id is under another key, or whose class takes more template arguments, passes `id_key` and `template_args`; they come after the function and the priority bits. A hand-set id keeps its declared Trigger, or becomes `trigger_class` when that is given, and is built with `trigger_args` as its constructor arguments instead of `template_args`. `interval` builds a `PollingComponent` this way, templated on its startup delay (its schema keeps the delay below `UINT32_MAX` ms, so it fits the `uint32_t` template argument), and a hand-set id with a delay becomes a `DelayedIntervalTrigger` that takes the delay in its constructor:
+
+```python
+IntervalTrigger = interval_ns.class_(
+    "IntervalTrigger", automation.Trigger.template(), cg.PollingComponent
+)
+DelayedIntervalTrigger = interval_ns.class_("DelayedIntervalTrigger", IntervalTrigger)
+IntervalCallback = interval_ns.class_("IntervalCallback", cg.PollingComponent)
+DelayedIntervalCallback = interval_ns.class_("DelayedIntervalCallback", IntervalCallback)
+
+for conf in config:
+    if startup_delay := conf[CONF_STARTUP_DELAY].total_milliseconds:
+        component_class, template_args = DelayedIntervalCallback, [startup_delay]
+        trigger_class = DelayedIntervalTrigger
+    else:
+        component_class, template_args = IntervalCallback, []
+        trigger_class = None
+    var = await automation.build_component_automation(
+        conf,
+        component_class,
+        id_key=CONF_ID,
+        template_args=template_args,
+        # A hand-set id keeps a trigger, which takes the delay as a constructor argument
+        trigger_class=trigger_class,
+        trigger_args=template_args,
+    )
+    cg.add(var.set_update_interval(conf[CONF_INTERVAL]))
+```
+
 ### Triggers on a value range
 
 An `on_value_range` style trigger (fire when a float state enters `above`/`below`) does not need its own bound members.
@@ -379,8 +427,7 @@ _AUTOMATION_LISTS = (
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     await automation.build_automation_lists(var, config, _AUTOMATION_LISTS)
 ```
 
@@ -424,6 +471,7 @@ When each automation needs its own stored value next to it, such as a threshold 
 | Different callback arguments or a constant filter | Callback with `params`, `forward`, `when` | [`select on_value`](https://github.com/esphome/esphome/blob/dev/esphome/components/select/__init__.py) -- forwards the option text looked up from the index |
 | Callback carries nothing, automation gets the parent | `build_parent_callback_automation` | [`fan on_state`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/__init__.py) -- forwards `::the_fan` |
 | Registration takes extra arguments | `build_trigger_callback` | [`mqtt on_message`](https://github.com/esphome/esphome/blob/dev/esphome/components/mqtt/__init__.py) -- the component passes the lambda to `subscribe(topic, callback, qos)`, filtered on the configured payload |
+| Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
 | Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
@@ -495,9 +543,42 @@ The action is the core `ApplyAction<Ts...>`, which stores one function pointer. 
   - `conf_key` may be a tuple of keys to read a nested section.
   - `std::string` constants are emitted as a plain literal, or as `progmem_string(ESPHOME_F(...))` on ESP8266 so the literal stays in flash.
   - `const_fn=` renders a constant when `cg.safe_exp` is not the right spelling; it receives the action config and the value. A `!lambda` value bypasses it, so the target must also accept a plain `type_` argument.
-- `ApplyCall("set_range({}, {})", ((CONF_LOW, cg.float_), (CONF_HIGH, cg.float_)))` folds several keys into one statement; each arg may carry a third `const_fn` element. It is skipped when none of the keys is set and a partial set is a config error. A call with no keys, such as `ApplyCall("stop()")` or a trailing `ApplyCall("publish_state()")`, is always emitted, in the order given. An `ApplyCall` template may name the parent as `{parent}` too.
+  - The generated function takes a value trigger argument by `const &` and a `T &` argument as declared, and a user lambda gets them the same way; a lambda that is a single `return` is reduced to a plain expression. A lambda whose body names a value trigger argument gets that argument by value instead and is called as a lambda, not reduced to an expression, so a body that modifies it, such as `x *= 2; return x;` or `return x *= 2;`, still compiles as it did when the action stored a `TemplatableValue`. There is nothing to opt into.
+- `ApplyCall("set_range({}, {})", ((CONF_LOW, cg.float_), (CONF_HIGH, cg.float_)))` folds several keys into one statement; each arg may carry a third `const_fn` element. It is skipped when none of the keys is set and a partial set is a config error. A call with no keys, such as `ApplyCall("stop()")` or a trailing `ApplyCall("publish_state()")`, is always emitted, in the order given. An `ApplyCall` template may name the parent as `{parent}` too. `ApplyCall` lambdas get their arguments the same way as `ApplyField` ones, also in a condition or a `when` filter.
 - `ApplyBytes(CONF_DATA, "transmit_packet({})")` forwards a byte payload. The key is validated with `cv.templatable(...)` over a byte list or string, and the target's single `{}` expands to `data, len`. A constant payload is a shared `PROGMEM` table passed directly, so it costs no RAM; on ESP8266 it is first copied out, to the stack up to `stack=` bytes (default 64) and to the heap beyond that, unless `progmem_target=` names a call that reads flash itself, such as `uart`'s `write_array_progmem`. A user lambda returns `std::vector<uint8_t>` and its data and size are passed. The template may name the parent as `{parent}`.
 - `call="make_call"` is for actions that build a call object: every statement, follow-up calls included, targets the call object returned by `parent->make_call()`, and `perform()` on it is appended last.
+
+When the statements do not fit those shapes, such as values bound in a set order before a call, write the builder
+yourself, register it with `automation.ApplyAction` as its class, and return
+`automation.apply_statements_action(action_id, template_arg, args, statements)`. The statements are C++ text for the
+body of the generated function. Start generated names with `esphome__` so a trigger argument cannot shadow them. Call
+a config lambda with `await automation.call_user_lambda(value, args, return_type)`, which calls it the same way
+`register_apply_action` does: a lambda that names no trigger argument becomes its plain expression, and one that names
+a by-value argument gets its own copy of it, which it may change. Reference arguments keep their reference type.
+
+```python
+from esphome.core import Lambda
+
+SET_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(): cv.use_id(MyComponent),
+        cv.Required(CONF_VALUE): cv.templatable(cv.int_),
+    }
+)
+
+
+@automation.register_action("my_component.set", automation.ApplyAction, SET_SCHEMA, synchronous=True)
+async def set_to_code(config, action_id, template_arg, args):
+    parent = automation.parent_ref(await cg.get_variable(config[CONF_ID]))
+    value = config[CONF_VALUE]
+    if isinstance(value, Lambda):
+        value = await automation.call_user_lambda(value, args, cg.int32)
+    text = str(cg.statement(parent.set(value)))
+    return automation.apply_statements_action(action_id, template_arg, args, [text])
+```
+
+Build the statements from codegen expressions, as above, rather than formatting C++ text. The result of
+`call_user_lambda` is safe as a function argument or initializer; put it in parentheses before using it as an operand.
 
 `cover.control` and `cover.template.publish` in the ESPHome repository are in-tree examples; `sx127x.send_packet` and `uart.write` show `ApplyBytes`. The hand-written class below is for actions whose `play()` has logic beyond forwarding values.
 

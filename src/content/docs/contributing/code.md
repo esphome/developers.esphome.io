@@ -205,6 +205,30 @@ char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
 ESP_LOGD(TAG, "MAC: %s", format_mac_addr_upper(mac_bytes, mac));
 ```
 
+For an unsigned integer, most significant byte first, without `snprintf`:
+
+```cpp
+uint32_t serial = 0x1A2B3C4D;
+char hex[format_hex_size(sizeof(serial))];
+format_hex_to(hex, serial);         // "1a2b3c4d"
+format_hex_pretty_to(hex, serial);  // "1A2B3C4D", no separators
+```
+
+For parsing a number from text, `parse_number<T>()` (in `esphome/core/helpers.h`) takes an integer type or `float`
+and returns an `optional<T>`, which is empty when the whole string is not a valid number in range. It accepts a
+`StringRef` directly, such as an MQTT payload or a trigger's `StringRef` argument, so there is no need to call
+`.c_str()` or convert to `std::string` first. Text up to 31 characters is parsed from a stack buffer without building a
+`std::string`; longer text falls back to a temporary `std::string`:
+
+```cpp
+// payload is a StringRef
+auto value = parse_number<float>(payload);
+if (value.has_value())
+  this->publish_state(*value);
+```
+
+The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:
@@ -372,6 +396,43 @@ keep them in flash either way. Mark constant arrays `PROGMEM` and read them with
 `progmem_read_byte()` from `esphome/core/hal.h`, which are a plain `memcpy` and dereference elsewhere, so no `#ifdef`
 is needed.
 
+A struct in flash cannot be read directly on the ESP8266: only aligned 32-bit reads work there, and the byte and
+16-bit reads of its smaller fields fault. To read one whole table entry or config struct, use `progmem_load()`, which
+works on every platform and takes any trivially copyable type with a default constructor. On the ESP8266 it returns a
+copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a `const` reference to the object itself and
+copies nothing. Bind the result with `const auto &`:
+
+```cpp
+const auto &entry = progmem_load(&PRESETS[i]);
+```
+
+A helper that passes the result on returns `progmem_ref_t<T>`, which is `T` on the ESP8266 and `const T &` elsewhere:
+
+```cpp
+// Before
+ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
+  ThermostatPresetEntry entry;
+  progmem_memcpy(&entry, &this->preset_config_[index], sizeof(entry));
+  return entry;
+}
+
+// After
+progmem_ref_t<ThermostatPresetEntry> ThermostatClimate::preset_entry_(uint8_t index) const {
+  return progmem_load(&this->preset_config_[index]);
+}
+```
+
+Bytes handed to a bus or to DMA must be in RAM, so copy the entry into a local first. Off the ESP8266 the reference
+points into flash, which some chips cannot DMA from:
+
+```cpp
+const I2CRegValue entry = progmem_load(&table[i]);
+```
+
+Do not return `&table[i]` or a `const T *` to save the copy: callers would read through it directly and fault on the
+ESP8266. Return `progmem_ref_t<T>` instead. `progmem_load()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#23899).
+
 #### String tables in flash
 
 A fixed set of strings looked up by index, such as mode or state names, goes in a `PROGMEM_STRING_TABLE`. It packs
@@ -383,8 +444,25 @@ table is kept:
 
 PROGMEM_STRING_TABLE(FanModeStrings, "AUTO", "LOW", "MEDIUM", "HIGH", "UNKNOWN");
 
-// An index past the end returns the fallback, so the last entry is the usual "unknown" text
-ESP_LOGD(TAG, "Fan mode: %s", LOG_STR_ARG(FanModeStrings::get_log_str(mode, FanModeStrings::LAST_INDEX)));
+// mode is a FanMode enum; a value past the end returns the last entry, the usual "unknown" text
+ESP_LOGD(TAG, "Fan mode: %s", LOG_STR_ARG(FanModeStrings::get_log_str(mode)));
+```
+
+The index can be an enum or any integer type except `bool`, so it needs no cast. A value outside the table, including a
+negative one or one above 255, returns the fallback, which is the last entry unless you pass another index or enum value
+as the second argument. The fallback itself is not checked, so it must be inside the table. Declare the table at
+namespace scope, such as just above the function that uses it; the macro defines a struct with template members, which a
+function body cannot hold:
+
+```cpp
+enum Range : uint8_t { RANGE_DEFAULT, RANGE_2000, RANGE_5000, RANGE_10000 };
+
+// RANGE_DEFAULT is 0, so entry 0 is its name and also the text for any value outside the table
+PROGMEM_STRING_TABLE(RangeStrings, "default", "0-2000 ppm", "0-5000 ppm", "0-10000 ppm");
+
+void MySensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "  Range: %s", LOG_STR_ARG(RangeStrings::get_log_str(this->range_, RANGE_DEFAULT)));
+}
 ```
 
 `get_log_str()` returns a `const LogString *` for logging and `get_progmem_str()` a `ProgmemStr` for code that reads flash
@@ -396,8 +474,7 @@ ordinary `const char *` rather than a flash string:
 
 ```cpp
 char message[AlarmMessages::MAX_LENGTH + 1];
-ESPHOME_strncpy_P(message, reinterpret_cast<const char *>(AlarmMessages::get_progmem_str(code, AlarmMessages::LAST_INDEX)),
-                  sizeof(message));
+ESPHOME_strncpy_P(message, reinterpret_cast<const char *>(AlarmMessages::get_progmem_str(code)), sizeof(message));
 ```
 
 A name that a device or Home Assistant sends arrives in RAM and is matched against the table with
@@ -523,6 +600,34 @@ int32_t raw = sign_extend<24>(raw_energy);
 
 `sign_extend<24>(0xFFFFFE)` is `-2`. `BITS` can be from 1 to 32, which is checked when the code compiles. It is
 `constexpr`, so it also works in constants.
+
+#### Nibbles and 12-bit values
+
+Many chips pack two 4-bit fields into one byte, or split a 12-bit value into an 8-bit part and a nibble. Touch
+controllers are a common case: each coordinate is 12 bits, and the low 4 bits of X and Y share one byte. Spelled out
+as shifts and masks this is hard to read, so name the fields with `high_nibble()`, `low_nibble()` and
+`encode_uint12()`:
+
+```cpp
+// Before
+return {static_cast<uint8_t>(r[0] >> 4), static_cast<uint8_t>(r[0] & 0x0F),
+        static_cast<uint16_t>(r[1] << 4 | r[3] >> 4), static_cast<uint16_t>(r[2] << 4 | (r[3] & 0x0F)), r[4]};
+
+// After
+return {
+    .id = high_nibble(r[0]),
+    .event = low_nibble(r[0]),
+    .x = encode_uint12(r[1], high_nibble(r[3])),
+    .y = encode_uint12(r[2], low_nibble(r[3])),
+    .z = r[4],
+};
+```
+
+`high_nibble(b)` is the top 4 bits of a byte and `low_nibble(b)` the bottom 4. `encode_uint12(high_bits, low_bits)`
+puts 8 high bits above a 4-bit low part, ignoring anything above the low 4 bits of its second argument. When the
+nibble holds the top 4 bits instead, use `encode_uint16(low_nibble(b0), b1)`. For a signed 12-bit field, combine it
+with `sign_extend`: `sign_extend<12>(encode_uint12(msb, low_nibble(lsb)))`. All three are `constexpr` and available
+in ESPHome 2026.12.0 and later (esphome/esphome#22760).
 
 #### Setting or clearing register bits
 
@@ -706,6 +811,33 @@ In general, we try to avoid use of external libraries.
 - Every component's `__init__.py` **must** define `DOMAIN = "<name>"`, where `<name>` is the component's folder name,
   or CI checks will fail. Use `DOMAIN` (or `from esphome.components.<name> import DOMAIN as <NAME>_DOMAIN` from another
   component) instead of repeating the component name as a string, for example `CORE.data[DOMAIN]`.
+- Keep a component's code generation state in a `@dataclass` under `CORE.data[DOMAIN]`, and read it through a getter
+  made by `core_data_accessor()` instead of writing the getter by hand. The getter creates the entry on first use, and
+  `CORE.data` is cleared between runs:
+
+  ```python
+  from dataclasses import dataclass, field
+
+  from esphome.core import core_data_accessor
+
+
+  @dataclass
+  class MyComponentData:
+      sources: list[str] = field(default_factory=list)
+
+
+  _get_data = core_data_accessor(DOMAIN, MyComponentData)
+  ```
+
+  The factory can also be a container type, such as `core_data_accessor(DOMAIN, set[str])`. It is available in
+  ESPHome 2026.12.0 and later (esphome/esphome#23603).
+- Create and register a component in `to_code` with `var = await cg.new_component(config)` instead of
+  `cg.new_Pvariable()` followed by `cg.register_component()`; further arguments go to the constructor. See
+  [Code generation](/architecture/components/#code-generation) (ESPHome 2027.1.0 and later, esphome/esphome#23782).
+- Read the target's framework version with `CORE.framework_version`, a `cv.Version` that sits next to
+  `CORE.target_platform` and `CORE.target_framework`, instead of `CORE.data[KEY_CORE][KEY_FRAMEWORK_VERSION]`
+  (ESPHome 2026.12.0 and later, esphome/esphome#22881). For example:
+  `if CORE.framework_version >= cv.Version(3, 2, 0):`
 - Using `AUTO_LOAD` to load main platform components (`sensor`, `binary_sensor`, `switch`, etc.) is not permitted.
 - Use Python's walrus operator for optional config gathering, except for boolean values. For example:
   `sensor_config := config.get(CONF_SENSOR)`
@@ -721,7 +853,8 @@ In general, we try to avoid use of external libraries.
   is used **exclusively** to **print values** determined during `setup()` -- nothing more.
 - For time tracking, use `App.get_loop_component_start_time()` rather than `millis()`. Hardware time reads are slow
   and repeated calls from multiple components degrades loop performance. The cached loop start time is sufficient for
-  most timing needs.
+  most timing needs. For work that may run at most once per interval, use `RateLimiter` (see
+  [Quick rule of thumb](/architecture/components/advanced/#quick-rule-of-thumb)).
 
     > [!WARNING]
     > **Time Caching**
@@ -794,95 +927,85 @@ managing user expectations. This section covers both C++ and Python APIs, and ho
 
 ### What is Considered Public C++ API?
 
-ESPHome distinguishes between different scopes of what constitutes the public C++ API:
+"Documented" means documented on [esphome.io](https://esphome.io) or
+[developers.esphome.io](https://developers.esphome.io). A comment, docstring or Doxygen note in the source code does
+not make a member documented.
 
-#### For Components
+#### Core and Base Entity Classes
 
-For individual components (sensors, switches, displays, etc.), **only features documented in the user-facing
-documentation at [esphome.io](https://esphome.io)** are considered part of the public C++ API.
+For core functionality (anything in `esphome/core/`) and the base entity classes (`Component`, `EntityBase`, `Sensor`,
+`BinarySensor`, `Switch`, etc.), **every `public` C++ member is public API**. Many external components inherit from
+or call these classes, so they form the contract everything else builds on.
 
-- **Public API**: Any method, property, or behavior that is documented in the component's documentation page
-- **Internal Implementation**: Everything else, even if technically `public` in C++
+- **Public API**: every `public` method or member in `esphome/core/` and the base entity classes
+- **Internal Implementation**: `protected` and `private` members
 
-**Why the distinction?** Many C++ members are marked `public` purely for technical reasons—typically so Python code
-generation can access them. These are implementation details, not stable interfaces.
+The platform components count as core: `esp32`, `esp8266`, `rp2`, `libretiny` (with `bk72xx`, `rtl87xx` and
+`ln882x`), `nrf52`, `zephyr` and `host`. Every other component builds on them, so their `public` C++ members and the
+Python helpers other components call (such as `esp32.add_idf_sdkconfig_option()`) are public API, documented or not.
+A new helper in core or a platform component that other components call is new public API: add it in its own PR,
+shaped so every existing site doing the same thing can use it, and convert those sites in a follow-up PR. A helper a
+component uses only inside itself is not covered.
 
-> [!NOTE]
-> **Component Example**
->
-> ```cpp
-> // In a sensor component
-> class MySensorComponent : public PollingComponent, public sensor::Sensor {
->  public:
->   void set_update_interval(uint32_t interval);  // Documented in esphome.io - PUBLIC API
->   void set_internal_buffer_size(size_t size);   // Not documented - INTERNAL, may change
->
->  protected:
->   size_t buffer_size_{256};  // Internal implementation detail
-> };
-> ```
->
-> If `set_update_interval` is documented on esphome.io, changing its signature is a breaking change. However,
-> `set_internal_buffer_size` can be changed or removed freely since it's not documented.
+Changing or removing one needs a 6-month `ESPDEPRECATED` window, or, when a clean break is unavoidable, a
+**Developer breaking change** with a migration note in the PR description.
 
-#### For Core, Base Entity Classes, and Components with Global Accessors
+#### Components, Including Those With a Global Accessor
 
-For core functionality (anything in `esphome/core/`), base entity classes (like `Component`, `Sensor`, `BinarySensor`,
-`Switch`, etc.), and components accessible via global accessors, **all `public` C++ members are considered part of the
-public API**.
+For individual components (sensors, switches, displays, etc.), **only documented members are public API**. This
+includes components that expose a global accessor (`global_wifi_component`, `global_api_server`,
+`global_preferences`, ...): being reachable through a global pointer does not make a member stable.
 
-- **Public API**: Any `public` method or member in:
-  - Core classes (`esphome/core/` directory)
-  - Base entity classes
-  - Components with global accessors (e.g., `global_api_server`, `global_preferences`, `global_voice_assistant`,
-    `global_bluetooth_proxy`)
-- **Internal Implementation**: `protected` and `private` members (including in components with global accessors)
-- **Exception**: Methods that are exclusively called by Python codegen (typically configuration setters) are not public
-  API, even if marked `public` in components with global accessors
-
-This stricter definition exists because:
-
-- These classes form the foundation that all components build upon
-- Many users create external components that inherit from or interact with these base classes
-- Global accessors explicitly expose components for use by other components, making them part of the public contract
+- **Public API**: methods, actions and behavior documented on esphome.io or developers.esphome.io. Changing one is a
+  breaking change.
+- **Undocumented API**: every other `public` member that is meant to be called at run time, by lambdas, other
+  components or helper classes. It may change or be removed with the **Undocumented C++ API change** box ticked;
+  no deprecation is required.
+- **Code generation only**: a `public` member that exists solely for code generation to call (a configuration setter
+  that `to_code` emits) and is not meant to be called at run time. Changing it needs neither box.
+- **Internal Implementation**: `protected` and `private` members.
 
 > [!NOTE]
-> **Core and Global Accessor Examples**
+> **Example**
 >
 > ```cpp
-> // In esphome/core/component.h
-> class Component {
+> // In esphome/components/wifi/wifi_component.h
+> class WiFiComponent : public Component {
 >  public:
->   virtual void setup();           // PUBLIC API - cannot change signature
->   virtual void loop();            // PUBLIC API - cannot change signature
->   void set_timeout(/* ... */);    // PUBLIC API - cannot change signature
+>   bool is_connected() const;          // PUBLIC API - documented on the esphome.io wifi page
+>   bool is_ap_active() const;          // PUBLIC API - documented on the esphome.io wifi page
+>   void set_sta(const WiFiAP &ap);     // PUBLIC API - documented on developers.esphome.io (wifi)
+>   void start_scanning();              // UNDOCUMENTED - may change with the checkbox ticked
+>   void set_reboot_timeout(uint32_t);  // CODE GENERATION ONLY - no box needed
 >
 >  protected:
->   CallbackManager<void()> *defer_;  // INTERNAL - can change
+>   bool connected_;                    // INTERNAL - can change
 > };
 >
-> // In esphome/components/api/api_server.h
-> class APIServer : public Component {
->  public:
->   void send_log_message(/* ... */);      // PUBLIC API - used via global_api_server
->   bool is_connected();                   // PUBLIC API - used via global_api_server
->   void set_port(uint16_t port);          // INTERNAL - only called by Python codegen
->
->  protected:
->   uint16_t port_;                        // INTERNAL - can change
-> };
->
-> extern APIServer *global_api_server;  // Global accessor exposes this component
+> extern WiFiComponent *global_wifi_component;
 > ```
 >
-> Any change to the `public` methods in `Component` or public methods like `send_log_message()` in `APIServer`
-> is a breaking change because external components access these via global accessors. However, `set_port()` is
-> only called by Python codegen, so it can be changed.
+> Changing `is_connected()` is a breaking change, because lambdas on esphome.io call it as
+> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`, and so is changing `set_sta()`,
+> which the wifi page on this site documents. `start_scanning()` is documented on neither site, so a PR may change it
+> by ticking **Undocumented C++ API change**. `set_reboot_timeout()` is only called by code
+> generation, so changing it needs neither box.
+
+#### Which PR Template Box to Tick
+
+- **Developer breaking change**: a change to public API as defined above, including marking a class `final` (see
+  [Marking leaf classes as `final`](#marking-leaf-classes-as-final)). Not for build changes that leave every
+  documented call working.
+- **Undocumented C++ API change**: a change to an undocumented `public` member that lambda users or external
+  components may depend on. Not for `protected` or `private` members, or for pure additions.
+- Code that has not been in a release yet needs neither box, and neither does a member only code generation calls.
+- A change to a documented member also updates its esphome.io or developers.esphome.io page in the same release, so
+  published examples keep compiling.
 
 ### What Constitutes a C++ Breaking Change?
 
-A breaking change is any modification that could cause existing external components to stop compiling or behaving
-correctly. Breaking changes must be:
+A breaking change is any change to public API (see above) that could cause existing external components or
+configurations to stop compiling or behaving correctly. Breaking changes must be:
 
 1. **Documented** in the PR description (which generates release notes)
 1. **Justified** with clear reasoning for why the change is necessary
@@ -890,19 +1013,20 @@ correctly. Breaking changes must be:
 
 #### C++ Breaking Changes Include
 
-- Changing the signature of a documented/public method
-- Removing a documented public method
+- Changing the signature of a documented method, or of a `public` method in core, a platform component or a base
+  entity class
+- Removing a documented method, or a `public` method from core, a platform component or a base entity class
 - Changing the behavior of a documented feature in an incompatible way
-- Renaming public classes or methods from core/base entity classes
+- Renaming public classes or methods from core, platform components or base entity classes
 - Changing virtual method signatures that components override
-- Removing public methods from core/base entity classes
-- Changing the inheritance hierarchy of core/base classes
+- Changing the inheritance hierarchy of core, platform component or base classes
 
 #### Not C++ Breaking Changes
 
 - Refactoring internal implementation details
 - Changing `protected` or `private` members
-- Removing undocumented public methods from components (though a deprecation notice is courteous)
+- Changing or removing undocumented `public` members of a component other than a platform component, including one
+  with a global accessor (tick **Undocumented C++ API change** instead)
 - Adding new public methods (as long as they don't conflict with existing usage)
 - Adding new optional parameters with default values
 - Adding new virtual methods with default implementations
@@ -912,10 +1036,11 @@ correctly. Breaking changes must be:
 > [!WARNING]
 > **Use at Your Own Risk**
 >
-> Users are free to use any `public` C++ method in their external components, but only documented APIs are guaranteed
-> to remain stable. Undocumented public methods in components may change or be removed at any time without notice.
+> Users are free to call any `public` C++ method from lambdas and external components, but only documented methods
+> are guaranteed to stay stable. Undocumented `public` methods of a component, including one reached through a global
+> accessor, may change or be removed in any release.
 >
-> For core and base entity classes, all `public` members are considered stable API.
+> For core, the platform components and base entity classes, all `public` members are considered stable API.
 
 ### C++ Deprecation Process
 
@@ -1117,7 +1242,7 @@ is identical, only the dump and editor presentation change.
 Unlike C++, most Python code in ESPHome is **internal implementation** unless explicitly documented:
 
 - **Public API**: Only functions and classes documented in developer documentation or explicitly intended for use by
-  external components
+  external components, plus the helpers of `esphome/core/` and the platform components that other components call
 - **Internal Implementation**: All other Python code, even if not prefixed with underscore
 
 > [!NOTE]
@@ -1159,6 +1284,8 @@ to stop working.
 - Removing a platform or component
 - Changing the generated C++ code in ways that break documented C++ API
 - Changing configuration inheritance (e.g., removing schema extensions)
+- Removing, renaming or changing the signature of a public Python function or class (see
+  [Python Functions and Classes](#python-functions-and-classes))
 
 #### Not Python Breaking Changes
 
@@ -1174,10 +1301,9 @@ to stop working.
 > [!WARNING]
 > **External Components**
 >
-> External components that rely on ESPHome's Python implementation may break between releases. Only documented
-> configuration schemas are guaranteed stable. Python code in `esphome/core/` that is actively used by existing core
-> components is considered stable API. Python code that is not called by any core component is internal implementation
-> and may change at any time.
+> External components that rely on ESPHome's Python implementation may break between releases. Documented
+> configuration schemas, documented Python API and the helpers of `esphome/core/` and the platform components that
+> other components call are stable API. Other Python code is internal implementation and may change at any time.
 
 ### Python Deprecation Process
 

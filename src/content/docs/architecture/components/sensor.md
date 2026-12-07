@@ -62,6 +62,77 @@ Passing your class (`MySensor`) as the first argument tells the helper which cla
 need a separate `cv.GenerateID()`. The `.extend(cv.polling_component_schema("60s"))` call adds the `update_interval`
 option with a default of 60 seconds.
 
+### Measurement presets
+
+Most sensors measure something common, and for those the unit, device class and state class always come together.
+Pass `kind=` with one of the presets in `esphome.components.sensor` instead of writing the three values by hand:
+
+```python
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_TEMPERATURE): sensor.sensor_schema(kind=sensor.TEMPERATURE),
+        cv.Optional(CONF_HUMIDITY): sensor.sensor_schema(
+            kind=sensor.HUMIDITY, accuracy_decimals=2
+        ),
+    }
+)
+```
+
+Each preset sets the unit, device class and state class shown in its row of the table below, and some also set an
+icon and a default `accuracy_decimals`. This returns exactly the same schema as passing those values yourself.
+
+The default decimals are the precision most sensors of that kind use. Pass `accuracy_decimals=` to override it when
+your chip reports more or less precision, as the humidity sensor above does, and `state_class=` when the value is a
+running total, for example `kind=sensor.DURATION_S, state_class=STATE_CLASS_TOTAL_INCREASING` (from `esphome.const`)
+for an uptime counter. The unit, device class and any icon the preset sets are fixed: passing one as well (for
+example `kind=sensor.TEMPERATURE, unit_of_measurement=...`) raises an error, so write the values by hand when your
+sensor does not match a preset exactly. The entity category, any icon the preset does not set and every other
+argument are still yours to set.
+
+| Preset | Unit | Device class | State class | Default decimals |
+| --- | --- | --- | --- | --- |
+| `TEMPERATURE` | `°C` | `temperature` | `measurement` | 1 |
+| `HUMIDITY` | `%` | `humidity` | `measurement` | 1 |
+| `BATTERY` | `%` | `battery` | `measurement` | 0 |
+| `PRESSURE` | `hPa` | `pressure` | `measurement` | 1 |
+| `ILLUMINANCE` | `lx` | `illuminance` | `measurement` | 0 |
+| `CARBON_DIOXIDE` | `ppm` | `carbon_dioxide` | `measurement` | 0 |
+| `MASS_CONCENTRATION` | `µg/m³` | none | `measurement` | 0 |
+| `VOC_PPB` | `ppb` | `volatile_organic_compounds_parts` | `measurement` | 0 |
+| `PM1` | `µg/m³` | `pm1` | `measurement` | 0 |
+| `PM25` | `µg/m³` | `pm25` | `measurement` | 0 |
+| `PM10` | `µg/m³` | `pm10` | `measurement` | 0 |
+| `SIGNAL_STRENGTH` | `dBm` | `signal_strength` | `measurement` | 0 |
+| `VOLTAGE` | `V` | `voltage` | `measurement` | - |
+| `CURRENT` | `A` | `current` | `measurement` | - |
+| `FREQUENCY` | `Hz` | `frequency` | `measurement` | - |
+| `POWER` | `W` | `power` | `measurement` | - |
+| `POWER_KW` | `kW` | `power` | `measurement` | 3 |
+| `APPARENT_POWER` | `VA` | `apparent_power` | `measurement` | - |
+| `APPARENT_POWER_KVA` | `kVA` | `apparent_power` | `measurement` | 3 |
+| `REACTIVE_POWER` | `var` | `reactive_power` | `measurement` | - |
+| `REACTIVE_POWER_KVAR` | `kvar` | `reactive_power` | `measurement` | 3 |
+| `POWER_FACTOR` | none | `power_factor` | `measurement` | - |
+| `ENERGY_WH` | `Wh` | `energy` | `total_increasing` | - |
+| `ENERGY_KWH` | `kWh` | `energy` | `total_increasing` | 3 |
+| `REACTIVE_ENERGY_KVARH` | `kvarh` | none | `total_increasing` | 3 |
+| `DISTANCE_MM` | `mm` | `distance` | `measurement` | 0 |
+| `DURATION_H` | `h` | `duration` | `measurement` | 0 |
+| `DURATION_MIN` | `min` | `duration` | `measurement` | 0 |
+| `DURATION_S` | `s` | `duration` | `measurement` | 0 |
+| `PERCENT` | `%` | none | `measurement` | 0 |
+| `ANGLE` | `°` | none | `measurement` | - |
+| `LENGTH_M` | `m` | none | `measurement` | 2 |
+| `RESISTANCE` | `Ω` | none | `measurement` | 0 |
+| `MAGNETIC_FIELD` | `µT` | none | `measurement` | - |
+
+`PM1`, `PM25` and `PM10` also set the `mdi:chemical-weapon` icon, the icon nearly every particulate sensor uses.
+`DURATION_H`, `VOC_PPB` and `MAGNETIC_FIELD` set `mdi:timer-outline`, `mdi:radiator` and `mdi:magnet`, the icons most
+of those sensors already use. A `-` means the preset sets no default decimals, because sensors of that kind vary too
+much. "none" means the preset leaves that value unset. The presets with no device class (`MASS_CONCENTRATION`,
+`REACTIVE_ENERGY_KVARH`, `PERCENT`, `ANGLE`, `LENGTH_M`, `RESISTANCE` and `MAGNETIC_FIELD`) match how those readings
+are configured today; pick a preset with a device class when one fits.
+
 ### Code generation
 
 In `to_code`, use the `sensor.new_sensor()` helper. It calls `cg.new_Pvariable()` for you *and* generates all the code
@@ -249,15 +320,35 @@ async def to_code(config):
 `sensor.sub_sensors(config)` binds the configuration once. Each call with a key and a setter creates the sensor
 whenever `key` is present in the configuration and passes it to `setter`. It returns the new sensor, or `None` only
 when the key is absent, so the result can be used directly as a condition when a configured sensor needs more setup.
-Always write the setter out at the call site as shown. Do not build its name with `getattr` and an f-string: an
-explicit setter can be found with a search, reviewers can see it, and any setter name works.
+The `dht` setters are named after their keys, so they can also be left out with the default setter described below.
+Do not build a setter name with `getattr` and an f-string; use the default setter instead.
 
 The same helper exists for every entity type that has a `SUB_*` macro: `binary_sensor.sub_binary_sensors()`,
 `text_sensor.sub_text_sensors()`, `button.sub_buttons()`, `switch.sub_switches()`, `number.sub_numbers()` and
-`select.sub_selects()`. Entities that call back into their hub derive from `Parented<T>`; bind the hub with
+`select.sub_selects()`, and also `text.sub_texts()`, though text has no `SUB_*` macro. Entities that call back into their hub derive from `Parented<T>`; bind the hub with
 `parent=` and it is set on each entity before the setter runs. Extra arguments for the entity, such as
 `min_value` for a number or `options` for a select, go on each call. These helpers were added in ESPHome 2026.10.0;
 older code writes each entity as an `if` block around `new_sensor()` and `cg.add()`.
+
+When the setter is named after the key, leave it out. Bind the object that owns the setters with `hub=`, and each
+call uses `set_<key>_<domain>` on it (`set_power_sensor`, `set_restart_button`); with only `parent=` bound, the setter
+is looked up on the parent. `.each(*keys)` creates several keys at once and returns a list in the same order, with
+the new entity or `None` for each key. For example, in `delta_wallbox`:
+
+```python
+# Before
+sensors = sensor.sub_sensors(config)
+await sensors(CONF_CHARGER_STATE, hub.set_charger_state_sensor)
+await sensors(CONF_MAX_CURRENT, hub.set_max_current_sensor)
+await sensors(CONF_POWER, hub.set_power_sensor)
+
+# After
+await sensor.sub_sensors(config, hub=hub).each(CONF_CHARGER_STATE, CONF_MAX_CURRENT, CONF_POWER)
+```
+
+Pass a setter when its name does not follow the key, and `None` when the hub keeps no pointer to the entity. A call
+that passes extra constructor arguments still names its setter, because those arguments come after it. The default
+setter is available in ESPHome 2027.1.0 and later (esphome/esphome#23914).
 
 On the C++ side, your component holds a pointer per reading and publishes to whichever ones the user configured. Rather
 than writing those members and setters out by hand, use the `SUB_SENSOR(name)` macro from `sensor.h`, which generates a
@@ -318,6 +409,64 @@ nothing. `has_sensor()` tells whether the sensor is configured, and `get_sensor(
 also be used directly, for example in a `std::array` of per-target sensors. `SensorWithDedup` was added in ESPHome
 2026.11.0.
 
+#### Numbered groups of sensors
+
+Some devices report the same readings several times, such as one set per radar target or per channel. The user
+configures them as numbered keys (`target_1` to `target_3`), each holding the same sub-keys. Define the key names once
+with `cv.numbered_keys(template, count)`, which counts from 1 (pass `start=` to change that). Then
+`cv.indexed_keys(keys, schema)` adds those optional keys to a schema. In `to_code`, `indexed()` on the bound helper
+takes the same keys, creates each configured sub-key of each group and calls
+`hub.set_<prefix>_<key>_<domain>(index, entity)`, where `index` is the group's position from 0. `hub` is the object
+bound with `hub=` on the helper, or the `parent=` object when no hub is bound. Unlike a single call, `indexed()` builds
+the setter names itself, so the name given to `SUB_SENSOR_INDEXED` below must be `<prefix>_<key>`; search for that to
+find where it is set. For example, in `rd03d`:
+
+```python
+TARGET_KEYS = cv.numbered_keys("target_{}", MAX_TARGETS)
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(CONF_RD03D_ID): cv.use_id(RD03DComponent),
+    }
+).extend(cv.indexed_keys(TARGET_KEYS, TARGET_SCHEMA))
+
+
+async def to_code(config: ConfigType) -> None:
+    hub = await cg.get_variable(config[CONF_RD03D_ID])
+    sensors = sensor.sub_sensors(config, hub=hub)
+    await sensors.indexed(TARGET_KEYS, CONF_X, CONF_Y, CONF_SPEED, prefix="target")
+```
+
+On the C++ side, `SUB_SENSOR_INDEXED(name, array, field)` from `sensor.h` declares
+`set_<name>_sensor(uint8_t index, sensor::Sensor *)`, which stores the sensor in `this->array[index].field`. The class
+declares the array itself:
+
+```cpp
+struct TargetSensor {
+  sensor::Sensor *x{nullptr};
+  sensor::Sensor *y{nullptr};
+  sensor::Sensor *speed{nullptr};
+};
+
+class RD03DComponent final : public Component, public uart::UARTDevice {
+ public:
+  SUB_SENSOR_INDEXED(target_x, targets_, x)
+  SUB_SENSOR_INDEXED(target_y, targets_, y)
+  SUB_SENSOR_INDEXED(target_speed, targets_, speed)
+
+ protected:
+  std::array<TargetSensor, MAX_TARGETS> targets_{};
+};
+```
+
+When each group is a single entity rather than a set of sub-keys, call `indexed()` with only the groups and `prefix=`;
+`rd03d` does this for its per-target binary sensors with `set_target_binary_sensor(index, entity)`. For fields that are
+a `SensorWithDedup`, use `SUB_SENSOR_INDEXED_WITH_DEDUP(name, array, field)` from `sensor_with_dedup.h`.
+
+`indexed()` creates each group's entities in the order of the keys it is given. Pass `config_order=True` to create them
+in the order the user wrote them instead, so that a filter can use a sensor of the same group written above it. These
+helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#23917).
+
 #### Publishing optional readings
 
 A parser that fills a struct of `optional` fields, one per reading it found in a packet, publishes each field only
@@ -373,6 +522,48 @@ if (std::isnan(humidity))
 ```
 
 This helper was added in ESPHome 2026.11.0.
+
+## Filters that only compute a value
+
+A filter that keeps no state between values, such as `offset` or `multiply`, does not need its own C++ class. Register
+it on the domain's `APPLY_FILTER` (`sensor`, `binary_sensor` and `text_sensor` each define one in their `__init__.py`) and codegen emits one
+function per filter, with the config values built in. The filter object is then only the `Filter` base, and filters
+with identical constant settings share one function. A filter with a `!lambda` value always gets its own function, so
+any `static` state in the lambda stays separate:
+
+```python
+from esphome import automation
+import esphome.codegen as cg
+from esphome.components.sensor import APPLY_FILTER
+import esphome.config_validation as cv
+
+APPLY_FILTER.register(
+    "multiply",
+    cv.templatable(cv.float_),
+    automation.ApplyCall("return x * {};", ((automation.WHOLE_CONFIG, cg.float_),)),
+)
+```
+
+```cpp
+// generated for `multiply: 0.1`
+static std::optional<float> esphome__sensor_applyfilter_id__fn(float x) { return x * 0.1f; }
+```
+
+- Each `ApplyCall` is one statement whose `{}` take config values. A constant is built in, and a `!lambda` value
+  becomes its own function, so an id named like the filter's `x` still means that entity. `WHOLE_CONFIG` is the key for
+  a filter whose schema is a single value. A statement whose keys are all missing is skipped, except the last: the
+  function returns there, so code generation fails if it would be skipped.
+- The function receives `x` and returns what the domain's filters return: `optional<float>` for sensors,
+  `optional<bool>` for binary sensors (which also receive the filter, to schedule a delayed output), and `bool` after
+  changing `x` in place for text sensors.
+- When the statements depend on the shape of the config (a shorthand value or a mapping, for example), pick them in
+  the filter's `to_code` and call `await APPLY_FILTER.build(name, config, filter_id, *statements, schema=SCHEMA)`.
+  `schema` is the filter's config schema; it checks the statement keys, so a misspelled key is an error instead of
+  a skipped statement.
+- Keep a C++ filter class when the filter remembers anything between values (windows, throttling, the last value) or
+  uses the scheduler on its own.
+
+These helpers were added in ESPHome 2026.11.0.
 
 ## Following another entity
 

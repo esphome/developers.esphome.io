@@ -6,7 +6,7 @@ authors: bdraco
 
 Light platforms now build their schema with `light.light_schema(<class>, type_=light.LightType.<type>)` only. The constants `light.LIGHT_SCHEMA`, `light.BINARY_LIGHT_SCHEMA`, `light.BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `light.RGB_LIGHT_SCHEMA` and `light.ADDRESSABLE_LIGHT_SCHEMA` log a warning in **ESPHome 2027.1.0** and will be removed in **ESPHome 2027.7.0**.
 
-The light type now decides what light code goes into the firmware. The first saving is for builds whose lights are all on/off only: about 1.1 KB of flash on ESP8266. More will follow.
+The light type now decides what light code goes into the firmware. The first saving is for builds whose lights are all on/off only: about 1.2 KB of flash on ESP8266. More will follow.
 
 <!-- excerpt -->
 
@@ -18,8 +18,8 @@ That type matters. A light platform reports what it can do from the virtual `Lig
 
 ## What's Changing
 
-- `light.light_schema()` records the light type. When every light in a build is `BINARY`, the `USE_LIGHT_BRIGHTNESS` define is not set, and `LightCall` fixes the color mode at `ON_OFF` and leaves out the color mode guessing, the parameter transforms and the transition path. On an ESP8266 board with one on/off light, flash goes from 453,916 to 452,796 bytes.
-- `LightType.BINARY` now means the output reports only `ColorMode::ON_OFF`. A `BINARY` platform whose `get_traits()` reports brightness would lose dimming in a build where every light is `BINARY`.
+- `light.light_schema()` records the light type. When every light in a build is `BINARY`, the `USE_LIGHT_BRIGHTNESS` define is not set, and `LightCall` fixes the color mode at `ON_OFF` and leaves out the color mode guessing, the parameter transforms and the transition path. On an ESP8266 board with one on/off light, flash goes from 453,916 to 452,676 bytes.
+- `LightType.BINARY` now means the output reports only `ColorMode::ON_OFF`. A `BINARY` platform whose `get_traits()` reports brightness would lose dimming in a build where every light is `BINARY`; its config dump then logs `Has brightness but is LightType.BINARY`.
 - The schema constants still work for now, and a platform on the untyped `light.LIGHT_SCHEMA` keeps all of the light code, but each logs:
 
 ```text

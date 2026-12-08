@@ -12,7 +12,7 @@ The light type now decides what light code goes into the firmware. The first sav
 
 ## Background
 
-In May 2025 the other entity platforms moved from their `*_SCHEMA` constants to `*_schema(...)` functions ([`*.*_SCHEMA` deprecations](/blog/2025/05/14/schema-deprecations/)). Light got `light.light_schema()` and `light.LightType` at the same time, but its constants were never deprecated, and most light platforms kept using them. The bare `light.LIGHT_SCHEMA` does not even say what kind of light a platform is.
+In May 2025 the other entity platforms moved from their `*_SCHEMA` constants to `*_schema(...)` functions ([`*.*_SCHEMA` deprecations](/blog/2025/05/14/schema-deprecations/)). Light got `light.light_schema()` and `light.LightType` at the same time ([esphome#8763](https://github.com/esphome/esphome/pull/8763), released in 2025.5.0), but its constants were never deprecated, and most light platforms kept using them. The bare `light.LIGHT_SCHEMA` does not even say what kind of light a platform is.
 
 That type matters. A light platform reports what it can do from the virtual `LightOutput::get_traits()`, and the compiler cannot see through a virtual call, so every build links the code for every color mode: picking a color mode when a call does not name one, converting white and color temperature values, transitions. A garage door opener with one on/off light carries the code for an RGBWW bulb. Code generation knows the type from the schema, so it can decide instead.
 

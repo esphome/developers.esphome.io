@@ -56,8 +56,8 @@ CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB)
 
 `LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and decides which
 options are available (for example `gamma_correct` and `default_transition_length` only apply from `BRIGHTNESS_ONLY`
-upwards, and `color_correct` / `power_supply` only apply to `ADDRESSABLE`) and which class of effects (`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`,
-`RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
+upwards, and `color_correct` / `power_supply` only apply to `ADDRESSABLE`) and which class of effects
+(`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`, `RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
 
 The type also tells code generation what the light can do, which the C++ compiler cannot see through the virtual
 `get_traits()`. Pick the type that covers every color mode `get_traits()` can report: `BINARY` only for an output that

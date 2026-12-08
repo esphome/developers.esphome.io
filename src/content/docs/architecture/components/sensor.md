@@ -398,7 +398,8 @@ void CSE7766Component::dump_config() {
 
 The labels sit next to the members they describe, and the list takes less flash than separate `LOG_SENSOR` lines once
 more than one component uses it. A class has one list of up to 128 entries, logged in the order listed; sensors that
-`dump_config()` does not log keep `SUB_SENSOR`.
+`dump_config()` does not log keep `SUB_SENSOR`. Without the sensor component in the build, `SUB_SENSORS` and `LOG_SUB_SENSORS` compile to
+nothing, so a hub that also has binary or text sensors does not need `#ifdef USE_SENSOR` around them.
 
 Entries that only some builds have go through a small macro in the component that expands to its arguments or to
 nothing:

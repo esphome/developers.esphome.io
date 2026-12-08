@@ -602,6 +602,47 @@ that is already stored), so sync changed values rarely, not values that change o
 It returns `false` when the value is not on flash afterwards: an RTC preference on ESP32, ESP8266 or LibreTiny (RTC
 memory does not survive a power loss; the other platforms keep every preference in flash), no backend, or a write error.
 
+## Keeping an ESP-IDF Partition Pointer
+
+An OTA update of the partition table (`esphome upload --partition-table`) calls `esp_partition_unload_all()`, which
+frees every `esp_partition_t`. A component that keeps a pointer from `esp_partition_find_first()` must stop using it
+before that. Requires ESPHome 2027.1.0 or later ([PR #23947](https://github.com/esphome/esphome/pull/23947)).
+
+Request one slot per callback in code generation, when `ota` is in the configuration:
+
+```python
+from esphome.components.ota import DOMAIN as OTA_DOMAIN
+from esphome.core import CORE
+
+async def to_code(config):
+    ...
+    if OTA_DOMAIN in CORE.loaded_integrations:
+        from esphome.components import ota
+
+        ota.request_partition_table_callback()
+```
+
+Then register the callback in `setup()`. Without a request, `OTA_PARTITION_TABLE_CALLBACK_COUNT` is not defined and
+the call compiles out:
+
+```cpp
+#ifdef OTA_PARTITION_TABLE_CALLBACK_COUNT
+#include "esphome/components/ota/ota_backend.h"
+#endif
+
+void MyStorage::setup() {
+  this->partition_ = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "storage");
+  ...
+#ifdef OTA_PARTITION_TABLE_CALLBACK_COUNT
+  ota::add_partition_table_callback([this]() { this->partition_ = nullptr; });
+#endif
+}
+```
+
+The callback runs on the task that performs the update. Only the `esphome` OTA platform can update the partition
+table, and it runs the update on the main loop. The device restarts right after the update, and `setup()` then looks
+the partition up in the new table, so the callback only has to stop using the old pointer.
+
 ## See Also
 
 - Component Loop Control: [`esphome/core/component.h`](https://github.com/esphome/esphome/blob/dev/esphome/core/component.h) and [`esphome/core/component.cpp`](https://github.com/esphome/esphome/blob/dev/esphome/core/component.cpp)
@@ -610,4 +651,5 @@ memory does not survive a power loss; the other platforms keep every preference 
 - Hiding Entities at Boot: PR [#19069](https://github.com/esphome/esphome/pull/19069)
 - Persisting Component State: [`esphome/preferences.py`](https://github.com/esphome/esphome/blob/dev/esphome/preferences.py)
   and [`esphome/core/preferences.h`](https://github.com/esphome/esphome/blob/dev/esphome/core/preferences.h)
+- Keeping an ESP-IDF Partition Pointer: PR [#23947](https://github.com/esphome/esphome/pull/23947)
 - [Socket Consumption API](/architecture/components/socket_consumption_api) - For components that use network sockets

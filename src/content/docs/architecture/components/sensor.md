@@ -381,8 +381,8 @@ writes the `if (this->x_sensor_ != nullptr)` check by hand.
 
 When a component logs any of its sensors with `LOG_SENSOR` in `dump_config()`, even just one, list them with
 `SUB_SENSORS(...)` from `sensor.h` instead of separate `SUB_SENSOR` and `LOG_SENSOR` lines. Each `(name, "Label")` entry
-gets the same member and setter that `SUB_SENSOR(name)` generates, and the macro adds `dump_sub_sensors_(TAG)`, which
-logs every entry in one call, as `LOG_SENSOR("  ", "Label", ...)` would:
+gets the same member and setter that `SUB_SENSOR(name)` generates, and `LOG_SUB_SENSORS(this)` logs every entry in
+one call, as `LOG_SENSOR("  ", "Label", ...)` would:
 
 ```cpp
 class CSE7766Component final : public Component, public uart::UARTDevice {
@@ -392,7 +392,7 @@ class CSE7766Component final : public Component, public uart::UARTDevice {
 
 void CSE7766Component::dump_config() {
   ESP_LOGCONFIG(TAG, "CSE7766:");
-  this->dump_sub_sensors_(TAG);
+  LOG_SUB_SENSORS(this);
 }
 ```
 

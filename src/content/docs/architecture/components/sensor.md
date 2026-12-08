@@ -379,20 +379,17 @@ writes the `if (this->x_sensor_ != nullptr)` check by hand.
 
 #### Declaring and logging many sensors
 
-When a component logs any of its sensors with `LOG_SENSOR` in `dump_config()`, even just one, list them in an X macro
-and declare them with `SUB_SENSORS(LIST)` from `sensor.h` instead of separate `SUB_SENSOR` and `LOG_SENSOR` lines. Each
-`SENSOR(name, "Label")` entry gets the same member and setter that `SUB_SENSOR(name)` generates, and the macro adds
-`dump_sub_sensors_(TAG)`, which logs every entry in one call, as `LOG_SENSOR("  ", "Label", ...)` would:
+When a component logs any of its sensors with `LOG_SENSOR` in `dump_config()`, even just one, list them with
+`SUB_SENSORS(...)` from `sensor.h` instead of separate `SUB_SENSOR` and `LOG_SENSOR` lines. Each `(name, "Label")` entry
+gets the same member and setter that `SUB_SENSOR(name)` generates, and the macro adds `dump_sub_sensors_(TAG)`, which
+logs every entry in one call, as `LOG_SENSOR("  ", "Label", ...)` would:
 
 ```cpp
-#define CSE7766_SUB_SENSORS(SENSOR) \
-  SENSOR(voltage, "Voltage") \
-  SENSOR(current, "Current") \
-  SENSOR(power, "Power") \
-  SENSOR(energy, "Energy")
-
 class CSE7766Component final : public Component, public uart::UARTDevice {
-  SUB_SENSORS(CSE7766_SUB_SENSORS)
+  SUB_SENSORS((voltage, "Voltage")  //
+              (current, "Current")  //
+              (power, "Power")      //
+              (energy, "Energy"))
   ...
 };
 
@@ -403,10 +400,26 @@ void CSE7766Component::dump_config() {
 ```
 
 The labels sit next to the members they describe, and the list takes less flash than separate `LOG_SENSOR` lines once
-more than one component uses it. Name the list after the component so it cannot clash with another header's, and write
-any comment inside it as `/* ... */`, since a `//` comment would swallow the next line. Entries that only some builds
-have go in a second list, defined empty when the feature is off, that the main list includes. A class has one list,
-logged in the order listed; sensors that `dump_config()` does not log keep `SUB_SENSOR`.
+more than one component uses it. Entries have no comma between them; the `//` at the end of each line keeps clang-format
+from joining them. A class has one list, of any length, logged in the order listed; sensors that `dump_config()` does
+not log keep `SUB_SENSOR`.
+
+An entry that only some builds have goes through a small macro in the component that expands to the entry or to nothing:
+
+```cpp
+#ifdef USE_SEN6X_NUMBER_CONCENTRATION
+#define SEN6X_PMC(entry) entry
+#else
+#define SEN6X_PMC(entry)
+#endif
+
+class SEN6XComponent final : public PollingComponent, public sensirion_common::SensirionI2CDevice {
+  SUB_SENSORS((pm_1_0, "PM  1.0")               //
+              ...
+              SEN6X_PMC((pmc_0_5, "PMC  0.5"))  //
+              SEN6X_PMC((pmc_10_0, "PMC 10.0")))
+```
+
 `SUB_SENSORS` is available in ESPHome 2027.1.0 and later (esphome/esphome#23979).
 
 #### Skipping repeated values

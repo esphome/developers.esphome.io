@@ -54,9 +54,8 @@ from esphome.components.light import LightType
 CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB)
 ```
 
-`LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and picks which of
-the underlying schemas (`BINARY_LIGHT_SCHEMA`, `BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `RGB_LIGHT_SCHEMA` or
-`ADDRESSABLE_LIGHT_SCHEMA`) your platform extends, which in turn determines which options are available (for example
+`LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and decides which
+options are available (for example
 `gamma_correct` and `default_transition_length` only apply from `BRIGHTNESS_ONLY` upwards, and `color_correct` /
 `power_supply` only apply to `ADDRESSABLE`) and which class of effects (`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`,
 `RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.

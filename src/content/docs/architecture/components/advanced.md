@@ -611,11 +611,12 @@ before that. Requires ESPHome 2027.1.0 or later ([PR #23947](https://github.com/
 Request one slot per callback in code generation, when `ota` is in the configuration:
 
 ```python
+from esphome.components.ota import DOMAIN as OTA_DOMAIN
 from esphome.core import CORE
 
 async def to_code(config):
     ...
-    if "ota" in CORE.loaded_integrations:
+    if OTA_DOMAIN in CORE.loaded_integrations:
         from esphome.components import ota
 
         ota.request_partition_table_callback()
@@ -638,8 +639,9 @@ void MyStorage::setup() {
 }
 ```
 
-Only the `esphome` OTA platform can update the partition table, and it runs the callback on the main loop. The device
-restarts after the update and reads the new table at boot, so the component does not look the partition up again.
+The callback runs on the task that performs the update. Only the `esphome` OTA platform can update the partition
+table, and it runs the update on the main loop. The device restarts right after the update, and `setup()` then looks
+the partition up in the new table, so the callback only has to stop using the old pointer.
 
 ## See Also
 

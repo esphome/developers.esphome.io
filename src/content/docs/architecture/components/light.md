@@ -61,6 +61,12 @@ the underlying schemas (`BINARY_LIGHT_SCHEMA`, `BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `
 `power_supply` only apply to `ADDRESSABLE`) and which class of effects (`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`,
 `RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
 
+The type also tells code generation what the light can do, which the C++ compiler cannot see through the virtual
+`get_traits()`. Pick the type that covers every color mode `get_traits()` can report: `BINARY` only for an output that
+reports nothing but `ColorMode::ON_OFF`. When every light in a build is `BINARY`, the color mode and transition code of
+`LightCall` is left out of the firmware (ESPHome 2027.1.0 and later, esphome/esphome#24020), so a `BINARY` output that
+reports brightness would lose it.
+
 Unlike `sensor.sensor_schema()` or `switch.switch_schema()`, the generated ID is declared under `CONF_OUTPUT_ID`, not
 `CONF_ID` - the `id:` the user sets on a light refers to the `LightState`, whose ID is already declared by the base
 schema. Your own output object gets its own, separate generated ID:
@@ -75,18 +81,13 @@ CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB).extend(
 )
 ```
 
-If you don't need `light_schema()`'s convenience defaults (`entity_category`, `icon`, `default_restore_mode`), you can
-instead extend the underlying schema constant directly and declare the output ID yourself, as several in-tree
-components do:
+`light.light_schema()` is the recommended form. Extending one of the typed schema constants
+(`light.RGB_LIGHT_SCHEMA.extend(...)` with your own `cv.GenerateID(CONF_OUTPUT_ID)`) records the same type and still
+works, but has none of `light_schema()`'s defaults (`entity_category`, `icon`, `default_restore_mode`).
 
-```python
-CONFIG_SCHEMA = light.RGB_LIGHT_SCHEMA.extend(
-    {
-        cv.GenerateID(CONF_OUTPUT_ID): cv.declare_id(MyLightOutput),
-        ...
-    }
-)
-```
+Do not build the schema on the bare `light.LIGHT_SCHEMA`. It has no type, so the build keeps all of the light code and
+logs a warning; from ESPHome 2027.7.0 it is an error. See
+[Light platforms declare their light type](/blog/2026/12/08/light-platforms-declare-their-light-type/).
 
 ### Code generation
 

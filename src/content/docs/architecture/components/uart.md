@@ -248,15 +248,17 @@ Details:
   between are lost. A release without a break before it does nothing. Do not read during the break on any platform.
 - `load_settings()` on ESP32 and ESP8266 applies a held break again. The line can leave the break level for a moment
   while the port is set up.
-- A component that needs the line physically low should reject an inverted `tx_pin` and a bus without one in its
-  final validation. `uart.NATIVE_UART_CLASSES` holds the class names of the UARTs of the microcontroller:
+- A component that needs the line physically low calls `uart.validate_tx_break()` in its final validation. It
+  rejects a bus where `set_tx_break()` would return `false`: a UART without a break, no `tx_pin` or an inverted
+  one, LibreTiny software serial, and the hardware UART the logger writes to (LibreTiny, ESP8266). Where the board
+  data cannot tell, it logs a warning and the request is refused at run time. `path` is where the errors point,
+  `what` starts each message:
 
   ```python
-  bus = fv.get_declaring_config(config[CONF_UART_ID])
-  if str(bus[CONF_ID].type) not in uart.NATIVE_UART_CLASSES or CONF_TX_PIN not in bus:
-      raise cv.Invalid("requires a UART bus of the microcontroller with a tx_pin")
-  if bus[CONF_TX_PIN].get(CONF_INVERTED, False):
-      raise cv.Invalid("requires a tx_pin that is not inverted")
+  def _final_validate(config: ConfigType) -> ConfigType:
+      bus = fv.get_declaring_config(config[CONF_UART_ID])
+      uart.validate_tx_break(bus, [CONF_UART_ID], "my_device")
+      return config
   ```
 
 How each platform holds the line:
@@ -269,6 +271,7 @@ How each platform holds the line:
 | LibreTiny | port closed, pin driven as a GPIO, port opened again | not supported, returns `false` |
 
 `set_tx_break()` and `uart.request_tx_break()` are available in ESPHome 2026.12.0 and later (esphome/esphome#22986).
+`uart.validate_tx_break()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24003).
 The `tuya` component uses them for `mcu_watchdog` with `action: reset` (esphome/esphome#22914).
 
 ## UARTs Without Line Timing

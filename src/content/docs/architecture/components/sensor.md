@@ -377,7 +377,7 @@ sensors, text sensors, switches, numbers, selects, ...), and passes several argu
 `PUBLISH_STATE(this->version_text_sensor_, buf, len)`. `PUBLISH_STATE` was added in ESPHome 2026.11.0; older code
 writes the `if (this->x_sensor_ != nullptr)` check by hand.
 
-#### Declaring and logging many sensors
+#### Declaring logged sensors with `SUB_SENSORS`
 
 When a component logs any of its sensors with `LOG_SENSOR` in `dump_config()`, even just one, list them with
 `SUB_SENSORS(...)` from `sensor.h` instead of separate `SUB_SENSOR` and `LOG_SENSOR` lines. Each `(name, "Label")` entry
@@ -396,10 +396,11 @@ void CSE7766Component::dump_config() {
 }
 ```
 
-The labels sit next to the members they describe, and the list takes less flash than separate `LOG_SENSOR` lines once
-more than one component uses it. A class has one list of up to 128 entries, logged in the order listed; sensors that
-`dump_config()` does not log keep `SUB_SENSOR`. Without the sensor component in the build, `SUB_SENSORS` and `LOG_SUB_SENSORS` compile to
-nothing, so a hub that also has binary or text sensors does not need `#ifdef USE_SENSOR` around them.
+Each sensor's member and label come from the same entry, so a sensor cannot be declared without being logged, and the
+shared logging code saves more flash the more components use it. A class has one list of up to 128 entries, logged in
+the order listed; sensors that `dump_config()` does not log keep `SUB_SENSOR`. Without the sensor component in the
+build, `SUB_SENSORS` and `LOG_SUB_SENSORS` compile to nothing, so a hub that also has binary or text sensors does not
+need `#ifdef USE_SENSOR` around them.
 
 Entries that only some builds have go through a small macro in the component that expands to its arguments or to
 nothing:
@@ -413,6 +414,8 @@ nothing:
 
 class SEN6XComponent final : public PollingComponent, public sensirion_common::SensirionI2CDevice {
   SUB_SENSORS((pm_1_0, "PM  1.0"), ..., SEN6X_PMC((pmc_0_5, "PMC  0.5"), ..., (pmc_10_0, "PMC 10.0")))
+  ...
+};
 ```
 
 `SUB_SENSORS` is available in ESPHome 2027.1.0 and later (esphome/esphome#23979).

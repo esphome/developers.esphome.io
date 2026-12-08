@@ -81,13 +81,21 @@ CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB).extend(
 )
 ```
 
-`light.light_schema()` is the recommended form. Extending one of the typed schema constants
-(`light.RGB_LIGHT_SCHEMA.extend(...)` with your own `cv.GenerateID(CONF_OUTPUT_ID)`) records the same type and still
-works, but has none of `light_schema()`'s defaults (`entity_category`, `icon`, `default_restore_mode`).
+`light.light_schema()` is the only supported form. The schema constants (`light.LIGHT_SCHEMA`,
+`light.BINARY_LIGHT_SCHEMA`, `light.BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `light.RGB_LIGHT_SCHEMA` and
+`light.ADDRESSABLE_LIGHT_SCHEMA`) are deprecated in ESPHome 2027.1.0, log a warning, and will be removed in 2027.7.0.
+See [Light Schema Constants Deprecated](/blog/2026/12/08/light-schema-constants-deprecated/).
 
-Do not build the schema on the bare `light.LIGHT_SCHEMA`. It has no type, so the build keeps all of the light code and
-logs a warning; from ESPHome 2027.7.0 it is an error. See
-[Light platforms declare their light type](/blog/2026/12/08/light-platforms-declare-their-light-type/).
+The typed schemas accept `effects:`. If every write of your light is a command to another device, so that each effect
+step would be one, reject the key as the `homeassistant` light does:
+
+```python
+CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.BINARY).extend(
+    {
+        cv.Optional(CONF_EFFECTS): cv.invalid("This light does not support effects"),
+    }
+)
+```
 
 ### Code generation
 

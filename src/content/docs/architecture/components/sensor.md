@@ -377,6 +377,49 @@ sensors, text sensors, switches, numbers, selects, ...), and passes several argu
 `PUBLISH_STATE(this->version_text_sensor_, buf, len)`. `PUBLISH_STATE` was added in ESPHome 2026.11.0; older code
 writes the `if (this->x_sensor_ != nullptr)` check by hand.
 
+#### Declaring logged sensors with `SUB_SENSORS`
+
+When a component logs any of its sensors with `LOG_SENSOR` in `dump_config()`, even just one, list them with
+`SUB_SENSORS(...)` from `sensor.h` instead of separate `SUB_SENSOR` and `LOG_SENSOR` lines. Each `(name, "Label")` entry
+gets the same member and setter that `SUB_SENSOR(name)` generates, and `LOG_SUB_SENSORS(this)` logs every entry in
+one call, as `LOG_SENSOR("  ", "Label", ...)` would:
+
+```cpp
+class CSE7766Component final : public Component, public uart::UARTDevice {
+  SUB_SENSORS((voltage, "Voltage"), (current, "Current"), (power, "Power"), (energy, "Energy"))
+  ...
+};
+
+void CSE7766Component::dump_config() {
+  ESP_LOGCONFIG(TAG, "CSE7766:");
+  LOG_SUB_SENSORS(this);
+}
+```
+
+Each sensor's member and label come from the same entry, so once `dump_config()` calls `LOG_SUB_SENSORS(this)`, every
+sensor in the list is logged and none can be added later without its log line. The shared logging code saves more flash
+the more components use it. A class has one list of up to 128 entries, logged in the order listed; sensors that
+`dump_config()` does not log keep `SUB_SENSOR`.
+
+Entries that only some builds have go through a small macro in the component that expands to its arguments or to
+nothing:
+
+```cpp
+#ifdef USE_SEN6X_NUMBER_CONCENTRATION
+#define SEN6X_PMC(...) __VA_ARGS__
+#else
+#define SEN6X_PMC(...)
+#endif
+
+class SEN6XComponent final : public PollingComponent, public sensirion_common::SensirionI2CDevice {
+  SUB_SENSORS((pm_1_0, "PM  1.0"), (pm_2_5, "PM  2.5"), (co2, "CO2"),
+              SEN6X_PMC((pmc_0_5, "PMC  0.5"), (pmc_1_0, "PMC  1.0")))
+  ...
+};
+```
+
+`SUB_SENSORS` is available in ESPHome 2027.1.0 and later (esphome/esphome#23979).
+
 #### Skipping repeated values
 
 A device that streams frames many times a second, such as a presence radar, mostly repeats the last value. Publishing

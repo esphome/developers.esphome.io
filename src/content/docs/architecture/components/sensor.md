@@ -397,20 +397,21 @@ void CSE7766Component::dump_config() {
 ```
 
 The labels sit next to the members they describe, and the list takes less flash than separate `LOG_SENSOR` lines once
-more than one component uses it. A class has one list of up to 256 entries, logged in the order listed; sensors that
+more than one component uses it. A class has one list of up to 64 entries, logged in the order listed; sensors that
 `dump_config()` does not log keep `SUB_SENSOR`.
 
-An entry that only some builds have goes through a small macro in the component that expands to the entry or to nothing:
+Entries that only some builds have go through a small macro in the component that expands to its arguments or to
+nothing:
 
 ```cpp
 #ifdef USE_SEN6X_NUMBER_CONCENTRATION
-#define SEN6X_PMC(entry) entry
+#define SEN6X_PMC(...) __VA_ARGS__
 #else
-#define SEN6X_PMC(entry)
+#define SEN6X_PMC(...)
 #endif
 
 class SEN6XComponent final : public PollingComponent, public sensirion_common::SensirionI2CDevice {
-  SUB_SENSORS((pm_1_0, "PM  1.0"), ..., SEN6X_PMC((pmc_0_5, "PMC  0.5")), SEN6X_PMC((pmc_10_0, "PMC 10.0")))
+  SUB_SENSORS((pm_1_0, "PM  1.0"), ..., SEN6X_PMC((pmc_0_5, "PMC  0.5"), ..., (pmc_10_0, "PMC 10.0")))
 ```
 
 `SUB_SENSORS` is available in ESPHome 2027.1.0 and later (esphome/esphome#23979).

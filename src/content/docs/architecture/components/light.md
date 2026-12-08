@@ -65,7 +65,7 @@ The type also tells code generation what the light can do, which the C++ compile
 `get_traits()`. Pick the type that covers every color mode `get_traits()` can report: `BINARY` only for an output that
 reports nothing but `ColorMode::ON_OFF`. When every light in a build is `BINARY`, the color mode and transition code of
 `LightCall` is left out of the firmware (ESPHome 2027.1.0 and later, esphome/esphome#24020), so a `BINARY` output that
-reports brightness would lose it.
+reports brightness would lose dimming.
 
 Unlike `sensor.sensor_schema()` or `switch.switch_schema()`, the generated ID is declared under `CONF_OUTPUT_ID`, not
 `CONF_ID` - the `id:` the user sets on a light refers to the `LightState`, whose ID is already declared by the base

@@ -396,9 +396,10 @@ void CSE7766Component::dump_config() {
 }
 ```
 
-Each sensor's member and label come from the same entry, so a sensor cannot be declared without being logged, and the
-shared logging code saves more flash the more components use it. A class has one list of up to 128 entries, logged in
-the order listed; sensors that `dump_config()` does not log keep `SUB_SENSOR`.
+Each sensor's member and label come from the same entry, so once `dump_config()` calls `LOG_SUB_SENSORS(this)`, every
+sensor in the list is logged and none can be added later without its log line. The shared logging code saves more flash
+the more components use it. A class has one list of up to 128 entries, logged in the order listed; sensors that
+`dump_config()` does not log keep `SUB_SENSOR`.
 
 Entries that only some builds have go through a small macro in the component that expands to its arguments or to
 nothing:

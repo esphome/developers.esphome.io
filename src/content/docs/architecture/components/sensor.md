@@ -412,7 +412,8 @@ nothing:
 #endif
 
 class SEN6XComponent final : public PollingComponent, public sensirion_common::SensirionI2CDevice {
-  SUB_SENSORS((pm_1_0, "PM  1.0"), ..., SEN6X_PMC((pmc_0_5, "PMC  0.5"), ..., (pmc_10_0, "PMC 10.0")))
+  SUB_SENSORS((pm_1_0, "PM  1.0"), (pm_2_5, "PM  2.5"), (co2, "CO2"),
+              SEN6X_PMC((pmc_0_5, "PMC  0.5"), (pmc_1_0, "PMC  1.0")))
   ...
 };
 ```

@@ -294,12 +294,14 @@ await automation.build_grouped_callback_automations(
   (by default the type of the first of `args`, else `cg.bool_`).
 - The filters are `CHANGE_TRIGGER.entered` (edge into true), `CHANGE_TRIGGER.left` (edge out of true) and
   `CHANGE_TRIGGER.changed` (any change; text is watched as a null-terminated `const char *` and compared as text).
-  They render as `esphome::change_trigger::entered()`, `left()` and `changed()` from `esphome/core/automation.h`, in
-  a nested namespace so YAML ids with those names stay usable.
-- `args` passes the watched value to the automation (`x` in its actions), or `forwarded` of the parent when that
-  differs; `when` adds a filter that keeps nothing and may name `{parent}`. It is tested in the generated function,
-  after the filter.
-- `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. Entries
+  They render as `esphome::internal::change_trigger::entered()`, `left()` and `changed()` from
+  `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for them. A non-owning `last_type`
+  such as `StringRef` points into the watched value's source, which must outlive it.
+- `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
+  with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
+  `{parent}`. It is tested in the generated function, after the filter.
+- `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. Every
+  list used, the builder's included, must take a `void()` callback, as the generated function takes no arguments. Entries
   are built in table order, so a lambda can name the `automation_id` of an earlier entry's automation, and each list is
   registered once.
 - Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`; one
@@ -520,7 +522,7 @@ When each automation needs its own stored value next to it, such as a threshold 
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
-| Previous value or edge (on_turn_on, on_speed_set) | Grouped callback automations | `light on_turn_on` -- `filter_entered` keeps one bool per automation ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)) |
+| Previous value or edge (on_turn_on, on_speed_set) | Grouped callback automations | `light on_turn_on` -- `CHANGE_TRIGGER.entered` keeps one bool per automation ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |
 
 ### Triggers with short-lived arguments

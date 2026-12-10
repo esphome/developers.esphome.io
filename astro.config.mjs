@@ -90,6 +90,7 @@ export default defineConfig({
                 },
                 "architecture/components/automations",
                 "architecture/components/socket_consumption_api",
+                "architecture/components/usb_audio",
                 "architecture/components/wifi",
                 "architecture/components/esp32_tls",
                 "architecture/components/esp32",

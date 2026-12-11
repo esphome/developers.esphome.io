@@ -94,6 +94,7 @@ export default defineConfig({
                 "architecture/components/esp32_tls",
                 "architecture/components/esp32",
                 "architecture/components/esp32_rmt",
+                "architecture/components/libretiny",
                 "architecture/components/ipv4_allow",
                 "architecture/components/tcp_client_link",
                 "architecture/components/tcp_listener",

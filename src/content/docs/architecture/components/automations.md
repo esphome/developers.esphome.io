@@ -463,8 +463,7 @@ When each automation needs its own stored value next to it, such as a threshold 
 
 ### Automations the component stops
 
-Use `automation.build_trigger_target` when the component itself fires an automation and also stops it or asks whether
-it is running, such as the template switch `turn_on_action`, which stops the previous action before the next one
+Use `automation.build_trigger_target` when the component itself fires an automation and also stops it, such as the template switch `turn_on_action`, which stops the previous action before the next one
 starts. If the component only fires the automation, use `build_trigger_callback` or `build_callback_automation`
 instead.
 
@@ -514,14 +513,10 @@ takes them by pointer, so reference types are not allowed.
   `turn_on_action` that turns the same switch off) skips the actions after it, as with an `Automation`. It costs one
   byte of RAM for each such automation with two or more steps, a loop, or a condition that can stop. Leave it out when
   the component records the previous action only after `trigger()`.
-- Pass `checks_running=True` when the component calls `is_action_running()`. It then returns a
-  `RunningTriggerTarget<Ts...>`, and only then is the running check compiled. A plain `TriggerTarget` has no
-  `is_action_running()`.
 
-Each target is one generated function. An automation made only of inline actions runs inside that function with no
-`Automation` or action objects; it finishes inside `trigger()`, so it is never running. An automation with a
-deferring action (`delay`, `wait_until`, ...) or an automation id set by hand keeps its `Automation`, and the
-function forwards to it.
+An automation made only of inline actions becomes one generated function with no `Automation` or action objects, and
+a small template in `automation.h` calls it on `trigger()`. An automation with a deferring action (`delay`,
+`wait_until`, ...) or an automation id set by hand keeps its `Automation`, and the target forwards to it.
 
 It is available in ESPHome 2027.1.0 and later ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136),
 pending).
@@ -539,7 +534,7 @@ pending).
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
-| Component stops its automation or checks if it runs | `build_trigger_target` | `template switch turn_on_action` -- `write_state()` stops the previous `TriggerTarget<>` before it triggers the next ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136), pending) |
+| Component stops its automation | `build_trigger_target` | `template switch turn_on_action` -- `write_state()` stops the previous `TriggerTarget<>` before it triggers the next ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136), pending) |
 | Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |
 

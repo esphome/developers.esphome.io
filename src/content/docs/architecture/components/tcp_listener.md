@@ -152,7 +152,8 @@ A component that runs its own listener instead of `TcpListener` keeps the listen
 no heap block that stays allocated until shutdown.
 
 A `socket::ListenSocket` starts closed. `open()` creates the socket in place and returns false, with `errno` set, when
-it fails. The last argument asks the main loop to watch the socket. The API server does this in `setup()`:
+it fails. The last argument asks the main loop to watch a BSD or lwIP socket; the raw lwIP TCP stack ignores it,
+since it queues its own callbacks. The API server does this in `setup()`:
 
 ```cpp
 socket::ListenSocket socket_;
@@ -161,7 +162,10 @@ if (!this->socket_.open(socket::IP_DOMAIN, SOCK_STREAM, 0, true)) {
   this->socket_failed_(LOG_STR("creation"));
   return;
 }
-int err = this->socket_.setblocking(false);
+if (this->socket_.setblocking(false) != 0) {
+  this->socket_failed_(LOG_STR("nonblocking"));
+  return;
+}
 ```
 
 The component owns the socket for its whole life. Call `close()` on a failure and from `on_shutdown()`; `open()`

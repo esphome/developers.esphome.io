@@ -461,6 +461,71 @@ Prefer a callback (above) when the parent already has a callback list for the ev
 
 When each automation needs its own stored value next to it, such as a threshold the hub compares against, build the automations one at a time with `automation.new_automation(args, conf)` and pass each one to the hub's own setter with that value. It returns the `Automation<args>` with its actions and no trigger.
 
+### Automations the component stops
+
+Use `automation.build_trigger_target` when the component itself fires an automation and also stops it or asks whether
+it is running, such as the template switch `turn_on_action`, which stops the previous action before the next one
+starts. If the component only fires the automation, use `build_trigger_callback` or `build_callback_automation`
+instead.
+
+The component keeps a `TriggerTarget<Ts...>` member, which is one function pointer, the same size as the `Trigger`
+member it replaces. It has the same `trigger()` and `stop_action()` as `Trigger`, and `has_value()` says whether codegen
+set an automation, so no flag is needed to mirror it. A default constructed target does nothing.
+
+The template switch:
+
+```cpp
+class TemplateSwitch final : public switch_::Switch, public Component {
+ public:
+  void set_turn_on_action(TriggerTarget<> target) { this->turn_on_action_ = target; }
+  void set_turn_off_action(TriggerTarget<> target) { this->turn_off_action_ = target; }
+
+ protected:
+  void write_state(bool state) override {
+    this->prev_action_.stop_action();
+    this->prev_action_ = state ? this->turn_on_action_ : this->turn_off_action_;
+    this->prev_action_.trigger();
+  }
+
+  TriggerTarget<> turn_on_action_;
+  TriggerTarget<> turn_off_action_;
+  TriggerTarget<> prev_action_;  // a copy, not a pointer: same size, no null checks
+};
+```
+
+```python
+async def to_code(config: ConfigType) -> None:
+    ...
+    if (conf := config.get(CONF_TURN_ON_ACTION)) is not None:
+        cg.add(
+            var.set_turn_on_action(
+                await automation.build_trigger_target([], conf, stoppable=True)
+            )
+        )
+```
+
+The first argument is the automation's arguments, as for `build_automation`, for example `[(float, "x")]`. The target
+takes them by pointer, so reference types are not allowed.
+
+- Pass the target to a setter, never to the parent's constructor. An action that refers to the parent waits for the
+  parent's id, so the parent must exist first.
+- Pass `stoppable=True` when the component records the target as its previous action, or stops it, before calling
+  `trigger()`, as `write_state()` does above. Then an action that stops the automation from inside it (a
+  `turn_on_action` that turns the same switch off) skips the actions after it, as with an `Automation`. It costs one
+  byte of RAM for each such automation with two or more steps, a loop, or a condition that can stop. Leave it out when
+  the component records the previous action only after `trigger()`.
+- Pass `checks_running=True` when the component calls `is_action_running()`. It then returns a
+  `RunningTriggerTarget<Ts...>`, and only then is the running check compiled. A plain `TriggerTarget` has no
+  `is_action_running()`.
+
+Each target is one generated function. An automation made only of inline actions runs inside that function with no
+`Automation` or action objects; it finishes inside `trigger()`, so it is never running. An automation with a
+deferring action (`delay`, `wait_until`, ...) or an automation id set by hand keeps its `Automation`, and the
+function forwards to it.
+
+It is available in ESPHome 2027.1.0 and later ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136),
+pending).
+
 ### When to use which method
 
 | Scenario | Method | Example |
@@ -474,6 +539,7 @@ When each automation needs its own stored value next to it, such as a threshold 
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
+| Component stops its automation or checks if it runs | `build_trigger_target` | `template switch turn_on_action` -- `write_state()` stops the previous `TriggerTarget<>` before it triggers the next ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136), pending) |
 | Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |
 

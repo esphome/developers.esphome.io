@@ -71,7 +71,8 @@ the result to the listeners.
 Many IMUs detect taps in hardware. `motion` provides the parts every platform shares: the `tap:` block's common
 options, the `on_tap`, `on_double_tap` and (on chips that detect them) `on_triple_tap` triggers, the
 `motion.set_tap_threshold` action, and the mapping of the tap axis into the user's frame. The platform adds the
-chip's own timing and pin options and reads the chip's tap status. All of it is compiled only when a `tap:` block is configured (`USE_MOTION_TAP`).
+chip's own timing and pin options and reads the chip's tap status. All of it is compiled only when a `tap:` block is
+configured (`USE_MOTION_TAP`).
 
 ### Python
 

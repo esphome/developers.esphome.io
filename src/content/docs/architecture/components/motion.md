@@ -69,15 +69,21 @@ the result to the listeners.
 ## Tap detection
 
 Many IMUs detect taps in hardware. `motion` provides the parts every platform shares: the `tap:` block's common
-options, the `on_tap` and `on_double_tap` triggers, the `motion.set_tap_threshold` action, and the mapping of the
-tap axis into the user's frame. The platform adds the chip's own timing and pin options and reads the chip's tap
-status. All of it is compiled only when a `tap:` block is configured (`USE_MOTION_TAP`).
+options, the `on_tap`, `on_double_tap` and (on chips that detect them) `on_triple_tap` triggers, the
+`motion.set_tap_threshold` action, and the mapping of the tap axis into the user's frame. The platform adds the
+chip's own timing and pin options and reads the chip's tap status. All of it is compiled only when a `tap:` block is
+configured (`USE_MOTION_TAP`).
 
 ### Python
 
-`tap_schema(default_threshold, extra)` returns the `tap:` block. It has `threshold` (in g), `axes`, `on_tap` and
-`on_double_tap`, and needs at least one trigger. Pass the chip's own options in `extra`. Timing options differ in
-meaning between chips, so they are not shared:
+`tap_schema(default_threshold, extra, require_trigger=True, triple_tap=False)` returns the `tap:` block. It has
+`threshold` (in g), `axes`, `on_tap` and `on_double_tap`, and needs at least one trigger. Pass the chip's own options
+in `extra`. Timing options differ in meaning between chips, so they are not shared.
+
+- `require_trigger=False`: for a platform that also reports taps another way, such as tap binary sensors. The block
+  can then set the tap options without any trigger.
+- `triple_tap=True`: for a chip that detects triple taps. The block also accepts `on_triple_tap`, which counts as a
+  trigger.
 
 ```python
 from esphome.components.const import CONF_TAP
@@ -102,9 +108,12 @@ async def to_code(config):
         # write the chip-specific options
 ```
 
-`setup_tap()` adds the `USE_MOTION_TAP` define, sets the threshold and builds the triggers. `motion` rejects a
-`motion.set_tap_threshold` action that targets a sensor without a `tap:` block, so platforms need no check of their
-own.
+`setup_tap()` adds the `USE_MOTION_TAP` define (and `USE_MOTION_TRIPLE_TAP` when `on_triple_tap` is configured),
+sets the threshold and builds the triggers. `motion` rejects a `motion.set_tap_threshold` action that targets a sensor
+without a `tap:` block, so platforms need no check of their own.
+
+`require_trigger`, `triple_tap` and `report_triple_tap_()` are available in ESPHome 2027.1.0 and later
+(esphome/esphome#24222).
 
 ### C++
 
@@ -117,6 +126,8 @@ whether the tap was in the negative direction:
 
 - `report_tap_(chip_axis, chip_negative)` fires `on_tap`.
 - `report_double_tap_(chip_axis, chip_negative)` fires `on_double_tap` and drops any held single tap.
+- `report_triple_tap_(chip_axis, chip_negative)` fires `on_triple_tap` and drops any held single tap. Call it
+  whenever the chip reports a triple tap; it does nothing unless `on_triple_tap` is configured.
 
 The triggers receive `axis` and `negative` in the user's frame, mapped through the build-time `axis_map` /
 `transform_matrix`, so calibration doesn't move them.

@@ -23,3 +23,25 @@ async def to_code(config):
     else:
         esp32.allow_insecure_tls()
 ```
+
+## Persistent PSA keys
+
+ESP-IDF 6 starts PSA crypto at boot and allocates its cache for persistent keys (keys PSA stores in NVS) then,
+44 bytes per slot. ESPHome gives it only the slots components ask for. Without a request, the build leaves PSA key
+storage out and keeps a single slot. A component that creates PSA keys with a persistent lifetime asks for one slot
+for each key it stores:
+
+- `esp32.request_psa_persistent_key_slots(count)`: keep PSA key storage, with `count` more cache slots. Requests from
+  different components add up. OpenThread asks for 7.
+
+Keys with a volatile lifetime, which TLS, hashing and signature checks use, do not need a request.
+
+```python
+from esphome.components import esp32
+
+
+async def to_code(config):
+    esp32.request_psa_persistent_key_slots(2)
+```
+
+`request_psa_persistent_key_slots()` is available in ESPHome 2026.12.0 and later (esphome/esphome#24214).

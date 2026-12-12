@@ -7,9 +7,9 @@ buffer in place instead of copying it with `read_array()`. The header is `esphom
 
 - `unread()` returns a `std::span<const uint8_t>` over the bytes not read yet. It is valid until `consume()` or the
   next `loop()` of the `tcp_uart`.
-- `consume(len)` marks the first `len` of them as read; `len` is at most `unread().size()`. A frame that is not
+- `consume(len)` marks the first `len` of them as read, or all of them if there are fewer. A frame that is not
   complete yet stays unconsumed and is still at the front of `unread()` after more bytes arrive.
-- `close_turn()` closes the connection that has the turn, as if it dropped: a client reconnects, a server takes the
+- `close_turn()` drops the unread bytes and closes the connection with the turn: a client reconnects, a server takes the
   next connection. Use it when nothing in the stream marks where the next frame starts, for example after a header
   with a bad length.
 

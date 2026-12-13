@@ -392,9 +392,9 @@ is about the effort spent on container optimization (e.g., migrating from `std::
 #### Single callback slots
 
 A component that hands one subscriber (a listener, a filter) a pointer to call back stores it in an
-`InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is two
-words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that answers
-`bool`. The subscriber registers a capture-less lambda that casts the instance back:
+`InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is
+two words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that
+answers `bool`. The subscriber registers a capture-less lambda that casts the instance back:
 
 ```cpp
 // In the hub
@@ -410,10 +410,12 @@ hub->set_filter({this, [](void *self, const RawAdvertisement &adv) {
                  }});
 ```
 
-A slot written `{}` is unset; check `is_set()` before `invoke()`. The members have no default initialisers, so an array of
-slots (a `StaticVector` of listeners) is not zeroed at construction. For registrations that take any callable, use
-`Callback` or `CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome
-2027.1.0 and later (esphome/esphome#23953).
+A slot written `{}` is unset; check `is_set()` before `invoke()`. Always declare the member as `filter_{}`: the members
+have no default initialisers, so a member written without `{}` holds indeterminate pointers, and `is_set()` can return
+true. They are left out on purpose, so an array of slots (a `StaticVector` of listeners) is not zeroed in its
+constructor, which would cost flash for every slot. For registrations that take any callable, use `Callback` or
+`CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#23953).
 
 #### Constant data in flash on the ESP8266
 

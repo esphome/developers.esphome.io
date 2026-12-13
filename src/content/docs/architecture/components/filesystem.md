@@ -28,8 +28,9 @@ async def to_code(config: ConfigType) -> None:
     await cg.register_component(var, config)
 ```
 
-- `filesystem_schema()` gives the `id`, `storage_id`, `max_open_files`, `max_open_dirs`, `format_if_mount_failed` and
-  the component options; extend it with the platform's own.
+- `filesystem_schema()` gives the `id`, `storage_id`, `max_open_files`, `max_open_dirs`, `format_if_mount_failed`,
+  `vfs_id` and `vfs_path` (see [C library access](#c-library-access)) options and the component options; extend it with
+  the platform's own.
 - `new_filesystem()` creates the variable with the block device as its first constructor argument, followed by any
   extra arguments passed to it, and sets the pool sizes.
 - `final_validate_filesystem()` refuses a second filesystem on the same block device; set it as the platform's
@@ -80,18 +81,30 @@ A component that reads or writes files takes the filesystem with `filesystem.FIL
 import esphome.codegen as cg
 from esphome.components import filesystem
 import esphome.config_validation as cv
-from esphome.const import CONF_PATH
+from esphome.const import CONF_ID, CONF_PATH
 from esphome.types import ConfigType
 
-CONFIG_SCHEMA = cv.Schema(
-    {
-        cv.Required(CONF_PATH): filesystem.validate_path,
-    }
-).extend(filesystem.FILESYSTEM_ID_SCHEMA)
+my_logger_ns = cg.esphome_ns.namespace("my_logger")
+MyLogger = my_logger_ns.class_("MyLogger", cg.Component)
+
+CONFIG_SCHEMA = (
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(MyLogger),
+            cv.Required(CONF_PATH): filesystem.validate_path,
+        }
+    )
+    .extend(filesystem.FILESYSTEM_ID_SCHEMA)
+    .extend(cv.COMPONENT_SCHEMA)
+)
 
 
 async def to_code(config: ConfigType) -> None:
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
     fs = await cg.get_variable(config[filesystem.CONF_FILESYSTEM_ID])
+    cg.add(var.set_filesystem(fs))
+    cg.add(var.set_path(config[CONF_PATH]))
     filesystem.request_open_handles(config[filesystem.CONF_FILESYSTEM_ID], files=1)
 ```
 
@@ -108,13 +121,13 @@ Handles opened on earlier media fail with `FS_ERROR_CLOSED` once the media chang
 open opens it again when `if (!file)` is true or a call fails that way. `on_shutdown()` closes every handle still open,
 so the data written reaches the media before a restart. Calls after `on_shutdown()` return `FS_ERROR_BUSY`.
 
-Without `vfs_path`, every call must come from the main loop. A call made from a log callback during another call on the same filesystem,
-including a call on a `File` or `Dir`, returns `FS_ERROR_BUSY`, so it cannot change the filesystem in the middle of
-that call. So does a call made while the same task holds the storage device, such as from a log callback while the
-device's driver works in its `loop()`. A `close()` refused this way keeps the handle open, and a handle destroyed or reassigned during the call is
-closed when that call returns. `unmount()` returns the first error
-from closing the open handles. A call can take hundreds of milliseconds on an SD card, and `format()` or `space()`
-several seconds on a large one, so spread large transfers over several loop passes.
+Without `vfs_path`, every call must come from the main loop. A call made from a log callback during another call on the
+same filesystem, including a call on a `File` or `Dir`, returns `FS_ERROR_BUSY`, so it cannot change the filesystem in
+the middle of that call. So does a call made while the same task holds the storage device, such as from a log callback
+while the device's driver works in its `loop()`. A `close()` refused this way keeps the handle open, and a handle
+destroyed or reassigned during the call is closed when that call returns. `unmount()` returns the first error from
+closing the open handles. A call can take hundreds of milliseconds on an SD card, and `format()` or `space()` several
+seconds on a large one, so spread large transfers over several loop passes.
 
 ## C library access
 
@@ -156,3 +169,6 @@ A long call on another task holds up the main loop when the main loop needs the 
 data and the filesystem code keep the CPU busy during a transfer, so run a task that does much file I/O at priority 1,
 the main loop's own, or on core 0 on chips with two cores. At a higher priority on the main loop's core it can hold off
 the loop for the whole transfer.
+
+The `filesystem` component is available in ESPHome 2026.12.0 and later (esphome/esphome#23430). `vfs_path` and C
+library access are available in ESPHome 2027.1.0 and later (esphome/esphome#23920).

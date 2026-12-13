@@ -66,7 +66,7 @@ present. An access may span several blocks. `device_erase()`, `device_sync()` an
 return success by default; `device_trim()` is called only when `BLOCK_FLAG_TRIM` is set. Return `STORAGE_ERROR_IO` or
 `STORAGE_ERROR_TIMEOUT` when the hardware fails.
 
-`read()`, `program()` and `erase()` feed the watchdog once per call when the calling task is one the watchdog watches.
+`read()`, `program()` and `erase()` feed the watchdog once per call when the calling task is watched by the watchdog.
 A driver whose single call can take longer than the watchdog timeout, such as a large multi-block erase, feeds it
 itself.
 
@@ -105,7 +105,20 @@ the geometry, but makes no transfers until it lets go.
 A component that stores data on a device takes it with `storage.STORAGE_ID_SCHEMA`, which adds a `storage_id` option:
 
 ```python
-CONFIG_SCHEMA = cv.Schema({...}).extend(storage.STORAGE_ID_SCHEMA)
+import esphome.codegen as cg
+from esphome.components import storage
+import esphome.config_validation as cv
+from esphome.const import CONF_ID
+from esphome.types import ConfigType
+
+my_logger_ns = cg.esphome_ns.namespace("my_logger")
+MyLogger = my_logger_ns.class_("MyLogger", cg.Component)
+
+CONFIG_SCHEMA = (
+    cv.Schema({cv.GenerateID(): cv.declare_id(MyLogger)})
+    .extend(storage.STORAGE_ID_SCHEMA)
+    .extend(cv.COMPONENT_SCHEMA)
+)
 
 
 async def to_code(config: ConfigType) -> None:
@@ -133,3 +146,7 @@ void MyLogger::read_header_() {
 `read()`, `program()`, `erase()`, `sync()` and `trim()` each return a `StorageError`; `storage_error_to_string()`
 gives its name for a log line. The YAML condition `storage.has_media` and `has_media()` in a lambda tell whether media
 is present.
+
+The `storage` component and `ram_disk` are available in ESPHome 2026.12.0 and later (esphome/esphome#23407).
+`STORAGE_ERROR_BUSY` for a call made while the same task holds `mutex()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#23929).

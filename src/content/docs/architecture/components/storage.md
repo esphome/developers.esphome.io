@@ -13,18 +13,13 @@ A platform is a `storage.py` file in the component's directory:
 ```python
 import esphome.codegen as cg
 from esphome.components import storage
-import esphome.config_validation as cv
 from esphome.const import CONF_ID
 from esphome.types import ConfigType
 
 my_disk_ns = cg.esphome_ns.namespace("my_disk")
 MyDisk = my_disk_ns.class_("MyDisk", storage.BlockDevice, cg.Component)
 
-CONFIG_SCHEMA = storage.block_device_schema(MyDisk).extend(
-    {
-        cv.Optional("cache"): storage.storage_size_range(min_size=1024, max_size=65536),
-    }
-)
+CONFIG_SCHEMA = storage.block_device_schema(MyDisk)
 
 
 async def to_code(config: ConfigType) -> None:
@@ -47,7 +42,8 @@ Derive from `storage::BlockDevice` and `Component`, set the geometry, and implem
 class MyDisk final : public storage::BlockDevice, public Component {
  public:
   void setup() override;
-  void dump_config() override { this->dump_geometry_(TAG); }
+  void loop() override;
+  void dump_config() override;  // calls this->dump_geometry_(TAG)
 
  protected:
   storage::StorageError device_read(uint32_t block, uint32_t offset, void *buf, uint32_t len) override;
@@ -86,7 +82,8 @@ device can serve requests: `ram_disk` sets it only after its buffer is allocated
 By default nothing locks, and every call must come from the main loop. A component that uses a device from another
 task, such as a filesystem used through the C library, calls `storage.request_lock()` from its `to_code()`. Each
 transfer then holds `mutex()`, a recursive lock. A driver that touches the device from its own `loop()` or timers
-must hold `mutex()` too:
+must hold `mutex()` too. Without `request_lock()`, `mutex()` takes no lock and only counts how deep the calls are, so
+this guard costs almost nothing:
 
 ```cpp
 void MyDisk::loop() {
@@ -112,8 +109,27 @@ CONFIG_SCHEMA = cv.Schema({...}).extend(storage.STORAGE_ID_SCHEMA)
 
 
 async def to_code(config: ConfigType) -> None:
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
     device = await cg.get_variable(config[storage.CONF_STORAGE_ID])
+    cg.add(var.set_device(device))
 ```
 
-Each call returns a `StorageError`; `storage_error_to_string()` gives its name for a log line. The YAML condition
-`storage.has_media` and `has_media()` in a lambda tell whether media is present.
+The C++ side keeps the `storage::BlockDevice *` and checks for media before a transfer:
+
+```cpp
+storage::BlockDevice *device_{nullptr};
+
+void MyLogger::read_header_() {
+  if (!this->device_->has_media())
+    return;
+  uint8_t buf[512];
+  storage::StorageError err = this->device_->read(0, 0, buf, sizeof(buf));
+  if (err != storage::StorageError::STORAGE_ERROR_NONE)
+    ESP_LOGW(TAG, "Read failed: %s", LOG_STR_ARG(storage::storage_error_to_string(err)));
+}
+```
+
+`read()`, `program()`, `erase()`, `sync()` and `trim()` each return a `StorageError`; `storage_error_to_string()`
+gives its name for a log line. The YAML condition `storage.has_media` and `has_media()` in a lambda tell whether media
+is present.

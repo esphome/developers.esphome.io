@@ -27,9 +27,9 @@ async def to_code(config):
 ## Persistent PSA keys
 
 ESP-IDF 6 starts PSA crypto at boot, and at that point allocates a cache for persistent keys (keys PSA stores in NVS)
-that takes 44 bytes per slot. ESPHome gives it only the slots components ask for. Without a request, the build leaves PSA key
-storage out and keeps a single slot. A component that creates PSA keys with a persistent lifetime asks for one slot
-for each key it stores:
+that takes 44 bytes per slot. ESPHome gives it only the slots components ask for. Without a request, the build leaves
+PSA key storage out and keeps a single slot. A component that creates PSA keys with a persistent lifetime asks for one
+slot for each key it stores:
 
 - `esp32.request_psa_persistent_key_slots(count)`: keep PSA key storage, with `count` more cache slots. Requests from
   different components add up. OpenThread asks for 7.

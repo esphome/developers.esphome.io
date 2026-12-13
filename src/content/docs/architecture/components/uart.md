@@ -252,8 +252,9 @@ Details:
   function, in its final validation. It rejects a bus that cannot hold the line low: a UART without a break, no
   `tx_pin` or an inverted one, LibreTiny software serial, and the hardware UART the logger writes to. On LibreTiny
   `set_tx_break()` refuses that port at run time; on ESP8266 it would hold the line, but the logger's output would be
-  cut, so only the validation catches it. Where the board data cannot tell, it logs a warning and the request is
-  refused at run time. `path` is where the errors point, `what` starts each message:
+  cut, so only the validation catches it. Where the board data cannot tell (unknown pins or an unknown logger port on
+  LibreTiny), it logs a warning instead, and `set_tx_break()` may still return `false` at run time. `path` is where the
+  errors point, `what` starts each message:
 
   ```python
   from esphome.components import uart

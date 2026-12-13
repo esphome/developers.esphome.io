@@ -282,7 +282,8 @@ How each platform holds the line:
 
 `set_tx_break()` and `uart.request_tx_break()` are available in ESPHome 2026.12.0 and later (esphome/esphome#22986).
 `uart.validate_tx_break()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24003).
-The `tuya` component uses them for `mcu_watchdog` with `action: reset` (esphome/esphome#22914).
+The `tuya` component uses `set_tx_break()` and `uart.request_tx_break()` for `mcu_watchdog` with `action: reset`
+(esphome/esphome#22914).
 
 ## UARTs Without Line Timing
 

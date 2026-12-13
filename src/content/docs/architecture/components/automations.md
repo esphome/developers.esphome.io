@@ -514,14 +514,20 @@ When the listener is not one member function taking the parameters as they are, 
 runs from a shared generated function:
 
 ```python
+from esphome.cpp_generator import CallExpression
+
+entity = await cg.get_variable(config[CONF_SENSOR_ID])  # the sensor it follows
+zb_attr = await cg.get_variable(config[CONF_ID])  # the component that receives the value
+value_type = cg.float_  # the C++ type the attribute stores
+lambda_ = await cg.process_lambda(config[CONF_LAMBDA], [(cg.float_, "x")], return_type=value_type)
 state = sensor.VALUE_LISTENERS.param("state")
 call = automation.parent_ref(zb_attr).set_attr(cg.TemplateArguments(value_type), CallExpression(lambda_, state))
 sensor.register_value_listener(entity, call)
 ```
 
 Each entry is called with the list's parameters. The blocks are installed at the end of the generated code, before any
-component's `setup()` runs, so a listener can be called before its own component is set up; one that needs that
-returns early until `this->is_ready()`.
+component's `setup()` runs, so a listener can be called before its own component is set up. A listener that needs
+its component set up should return early until `this->is_ready()`.
 
 Listeners run in two groups. First come the YAML automations and the other entries registered without `follower=True`,
 in the order code generation added them. Then come the entries registered with `follower=True`, in the order they were

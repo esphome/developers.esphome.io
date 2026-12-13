@@ -237,12 +237,14 @@ copying; build a `std::string` only when the text must outlive the call.
 A `StringRef` returned by an entity getter or by `App` points at a NUL-terminated string, so its `c_str()` can go
 straight to `%s`. One made from a pointer and a length, such as an MQTT payload or a trigger argument, may not be
 terminated, and an empty one in a generated API message holds a null pointer. When the source is not known, print with
-`%.*s` and `size()`, and check `empty()` before calling `front()` or `back()`:
+`%.*s` and `size()`, and check `empty()` first, before printing it or calling `front()` or `back()`:
 
 ```cpp
 // payload is a StringRef from a trigger argument
+if (payload.empty())
+  return;
 ESP_LOGD(TAG, "Received %.*s", (int) payload.size(), payload.data());
-if (!payload.empty() && payload.back() == '\n')
+if (payload.back() == '\n')
   this->handle_line_(payload);
 ```
 

@@ -653,52 +653,33 @@ or `1ULL << n` for a 64-bit register. `assign_bits()` is available in ESPHome
 
 ### Knowing when a TCP peer has acknowledged sent data
 
-`esphome/core/lwip_fast_select.h` can tell the main loop when the peer has acknowledged everything sent on one or more
-TCP sockets. Call `esphome_lwip_expect_ack(fd)` after each successful write, and check `esphome_lwip_acks_pending()`
-later; `esphome_lwip_ack_wait_reset()` starts a new wait. All three run on the main loop only.
+`Socket::all_sent_acked()` (`esphome/components/socket/socket.h`) says whether the peer has acknowledged everything
+written to a socket: nothing is left unsent or waiting for an ACK. Poll it from the main loop after a write, and stop
+at a fixed limit:
 
 ```cpp
-#if defined(USE_LWIP_FAST_SELECT) && defined(USE_LWIP_TCP_ACK_TRACKING)
-#include "esphome/core/lwip_fast_select.h"
-#endif
-
-// After a write that succeeded
-if (!this->waiting_) {
-  esphome_lwip_ack_wait_reset();
-  this->waiting_ = true;
-}
-esphome_lwip_expect_ack(sock->get_fd());
-
-// Later, for example from a timeout, and never longer than a fixed limit
-if (!esphome_lwip_acks_pending())
-  this->waiting_ = false;  // every socket has its ACK
+// After a successful write: check every 100 ms, at most 8 times
+this->ack_polls_ = 0;
+this->set_interval(ACK_POLL_ID, 100, [this]() {
+  if (this->sock_->all_sent_acked() || ++this->ack_polls_ >= 8)
+    this->cancel_interval(ACK_POLL_ID);
+});
 ```
 
 OpenThread uses it: a sleepy Thread child polls its parent after a write, so the peer's ACK arrives at once instead of
 a whole `poll_period` later, and stops polling as soon as the ACK is in.
 
-The functions are built only when the component sets the build flag in `to_code`. It is a `-D` flag, not
-`cg.add_define()`, because `lwip_fast_select.c` is a C file and does not include `defines.h`:
+- **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
+  Without them, or for a socket not made with `socket_loop_monitored()` or `accept_loop_monitored()`, it returns
+  `false`, so the caller stops at its own limit. The API sockets are monitored.
+- **Always bound the wait.** A peer may never acknowledge.
+- **Nothing to enable.** There is no build flag; code that never calls it costs nothing.
 
-```python
-if CORE.is_esp32:
-    cg.add_build_flag("-DUSE_LWIP_TCP_ACK_TRACKING")
-```
+C code holding the lwIP core lock can call `esphome_lwip_tcp_all_acked(struct lwip_sock *sock)`
+(`esphome/core/lwip_fast_select.h`), next to `esphome_lwip_set_nodelay()`. It returns `true` for a socket that is not a
+live TCP connection, since nothing on it can still be acknowledged.
 
-- **ESP32 only.** The code needs lwIP 2.2.0 or newer, which every ESP-IDF version ESPHome supports ships. LibreTiny is
-  on lwIP 2.1.3, where the flag does not build.
-- **Fast select must be on.** ACK tracking is part of lwIP fast select (`USE_LWIP_FAST_SELECT`). On ESP32 it is on
-  with the default `socket:` `implementation: bsd_sockets`, and with `lwip_sockets`; it is off with `lwip_tcp`. The
-  flag then does no harm, but the functions are not built, so check both defines as above. Without them a component
-  cannot see ACKs and should use its full wait.
-- **Only monitored sockets.** Only sockets made with `socket_loop_monitored()` or accepted with
-  `accept_loop_monitored()`, such as the API sockets, report their ACK. A socket past the first 32 lwIP sockets cannot
-  be tracked and counts as still waiting until the next reset.
-- **Bound the wait.** An ACK that covers all the data before `esphome_lwip_expect_ack()` returns may be missed, for
-  example from a peer on the same device, and a peer may never acknowledge. Always give up after a fixed time or
-  number of tries.
-
-The ACK tracking functions are available in ESPHome RELEASE and later (esphome/esphome#24250).
+Both are available in ESPHome RELEASE and later (esphome/esphome#24250).
 
 ### Gating optional features behind conditional compilation
 

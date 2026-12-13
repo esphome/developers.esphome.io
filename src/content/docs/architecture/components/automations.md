@@ -504,15 +504,17 @@ async def to_code(config: ConfigType) -> None:
 ```
 
 The first argument is the automation's arguments, as for `build_automation`, for example `[(float, "x")]`. The target
-takes them by pointer, so reference types are not allowed.
+passes each one on as a `const T *`, and C++ has no pointer to a reference, so give the plain type rather than `T &`;
+`trigger()` still takes it by `const` reference.
 
 - Pass the target to a setter, never to the parent's constructor. An action that refers to the parent waits for the
   parent's id, so the parent must exist first.
 - Pass `stoppable=True` when the component records the target as its previous action, or stops it, before calling
   `trigger()`, as `write_state()` does above. Then an action that stops the automation from inside it (a
   `turn_on_action` that turns the same switch off) skips the actions after it, as with an `Automation`. It costs one
-  byte of RAM for each such automation with two or more steps, a loop, or a condition that can stop. Leave it out when
-  the component records the previous action only after `trigger()`.
+  byte of RAM for each automation made only of inline actions that has two or more steps, a loop, or a condition that
+  can stop; an automation that keeps its `Automation` (see below) needs no extra byte. Leave it out when the component
+  records the previous action only after `trigger()`.
 
 An automation made only of inline actions becomes one generated function with no `Automation` or action objects, and
 a small template in `automation.h` calls it on `trigger()`. An automation with a deferring action (`delay`,

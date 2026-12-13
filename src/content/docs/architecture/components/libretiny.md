@@ -8,19 +8,21 @@ Each LibreTiny chip family (`bk72xx`, `rtl87xx`, `ln882x`) is its own target pla
 and `boards.py` are written by `esphome/components/libretiny/generate_components.py` from the boards that ltchiptool
 knows; do not edit them by hand. Code that all families share goes in the `libretiny` component.
 
-What is special to one family goes in two optional files next to the generated ones, and the generator adds the
-matching imports and calls to the generated `__init__.py`:
+What is special to one family goes in two optional files next to the generated ones. The generator looks for these
+names, defined at module level, and adds the matching imports and calls to the generated `__init__.py`:
 
-- `gpio.py`: `validate_pin()`, an extra check for the family's pins.
-- `schema.py`, with these names defined at module level:
+- `gpio.py`:
+  - `validate_pin(value)`: an extra check for a pin number of the family.
+  - `validate_usage(value)`: an extra check for a whole pin configuration, for example a mode the pin cannot use.
+- `schema.py`:
   - `COMPONENT_SCHEMA`: a dict of options added to the family's platform schema.
   - `COMPONENT_PIN_SCHEMA`: a dict added to the family's pin schema.
   - `FINAL_VALIDATE_SCHEMA`: final validation for the family's options, for example a check against the board.
   - `component_extra_to_code(config)`: a coroutine that the generated `to_code()` awaits after
     `libretiny.component_to_code()`, for the code or build options that the family's options select.
 
-A name in `schema.py` that only appears in a comment or a docstring is not picked up. Run the generator again after
-adding or removing one of these names.
+A name that only appears in a comment or a docstring is not picked up. Run the generator again after adding or
+removing one of these names.
 
 ```python
 # esphome/components/<family>/schema.py
@@ -51,5 +53,5 @@ async def component_extra_to_code(config: ConfigType) -> None:
         cg.add_build_flag("-DFAMILY_FAST_BOOT")
 ```
 
-`FINAL_VALIDATE_SCHEMA` and `component_extra_to_code()` are available in ESPHome 2027.1.0 and later
-(esphome/esphome#24206).
+`FINAL_VALIDATE_SCHEMA`, `component_extra_to_code()` and `validate_usage()` are available in ESPHome 2027.1.0 and
+later (esphome/esphome#24206).

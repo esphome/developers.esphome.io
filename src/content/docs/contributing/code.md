@@ -229,6 +229,27 @@ if (value.has_value())
 
 The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
 
+`StringRef` (`esphome/core/string_ref.h`) is a pointer and a length into text owned by someone else, such as an MQTT
+payload or an entity's state. It reads like `std::string_view`: `c_str()`, `data()`, `size()`, `empty()`, `front()`,
+`back()`, `[]` and `begin()`/`end()`, and it compares with `==` against a literal or another string. Read it without
+copying; build a `std::string` only when the text must outlive the call.
+
+A `StringRef` returned by an entity getter or by `App` points at a NUL-terminated string, so its `c_str()` can go
+straight to `%s`. One made from a pointer and a length, such as an MQTT payload or a trigger argument, may not be
+terminated, and an empty one in a generated API message holds a null pointer. When the source is not known, print with
+`%.*s` and `size()`, and check `empty()` first, before printing it or calling `front()` or `back()`:
+
+```cpp
+// payload is a StringRef from a trigger argument
+if (payload.empty())
+  return;
+ESP_LOGD(TAG, "Received %.*s", (int) payload.size(), payload.data());
+if (payload.back() == '\n')
+  this->handle_line_(payload);
+```
+
+`data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:

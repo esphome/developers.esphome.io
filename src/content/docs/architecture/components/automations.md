@@ -22,7 +22,7 @@ This page covers how to implement all three in a component. For a minimal workin
 
 ## Triggers
 
-There are two ways to connect a trigger to an automation. Use the **callback method** (preferred) for simple cases where the forwarder only needs a single pointer. Use the **Trigger class method** when the forwarder needs extra state beyond a single pointer.
+There are two ways to connect a trigger to an automation. Use the **callback method** (preferred) for simple cases where the forwarder only needs a single pointer; a trigger that fires on a change or an edge uses its [grouped form](#triggers-that-fire-on-a-change-or-an-edge). Use the **Trigger class method** when the forwarder needs extra state beyond a single pointer.
 
 ### Callback method (preferred)
 
@@ -302,7 +302,7 @@ await automation.build_grouped_callback_automations(
   `{parent}`. It is tested in the generated function, after the filter.
 - `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. Every
   list used, the builder's included, must take a `void()` callback, as the generated function takes no arguments. Entries
-  are built in table order, so a lambda can name the `automation_id` of an earlier entry's automation, and each list is
+  are built in entry order, so a lambda can name the `automation_id` of an earlier entry's automation, and each list is
   registered once.
 - Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`; one
   automation without a filter or `when` is registered directly.
@@ -311,7 +311,7 @@ This was added in [esphome/esphome#23285](https://github.com/esphome/esphome/pul
 
 ### Trigger class method
 
-Use this when the trigger needs **mutable state beyond a single `Automation*` pointer** (e.g. tracked previous state for edge detection, or timing logic). A forwarder struct must be pointer-sized with only an `Automation*` field, so any additional state requires a full `Trigger` subclass.
+Use this when the trigger needs **mutable state beyond a single `Automation*` pointer** (e.g. timing logic). A trigger that fires on a change or an edge needs no class: use [grouped callback automations](#triggers-that-fire-on-a-change-or-an-edge). A forwarder struct must be pointer-sized with only an `Automation*` field, so any additional state requires a full `Trigger` subclass.
 
 #### Python
 
@@ -360,7 +360,7 @@ async def to_code(config: ConfigType) -> None:
 
 #### C++
 
-Define the trigger class in `automation.h`. This example fires only on the off-to-on transition, requiring mutable state (`last_on_`) that cannot be stored in a pointer-sized forwarder:
+Define the trigger class in `automation.h`. This example shows the class mechanics with an off-to-on trigger that keeps mutable state (`last_on_`); a new edge trigger like this one should use [grouped callback automations](#triggers-that-fire-on-a-change-or-an-edge) instead:
 
 ```cpp
 class TurnOnTrigger final : public Trigger<> {

@@ -77,8 +77,8 @@ configured (`USE_MOTION_TAP`).
 ### Python
 
 `tap_schema(default_threshold, extra, require_trigger=True, triple_tap=False)` returns the `tap:` block. It has
-`threshold` (in g), `axes`, `on_tap` and `on_double_tap`, and needs at least one trigger. Pass the chip's own options
-in `extra`. Timing options differ in meaning between chips, so they are not shared.
+`threshold` (in g), `axes`, `on_tap` and `on_double_tap`, and by default needs at least one trigger. Pass the chip's
+own options in `extra`. Timing options differ in meaning between chips, so they are not shared.
 
 - `require_trigger=False`: for a platform that also reports taps another way, such as tap binary sensors. The block
   can then set the tap options without any trigger.
@@ -126,8 +126,9 @@ whether the tap was in the negative direction:
 
 - `report_tap_(chip_axis, chip_negative)` fires `on_tap`.
 - `report_double_tap_(chip_axis, chip_negative)` fires `on_double_tap` and drops any held single tap.
-- `report_triple_tap_(chip_axis, chip_negative)` fires `on_triple_tap` and drops any held single tap. Call it
-  whenever the chip reports a triple tap; it does nothing unless `on_triple_tap` is configured.
+- `report_triple_tap_(chip_axis, chip_negative)` drops any held single tap and fires `on_triple_tap`. Call it
+  whenever the chip reports a triple tap; the held tap is always dropped, and only the trigger depends on
+  `on_triple_tap` being configured.
 
 The triggers receive `axis` and `negative` in the user's frame, mapped through the build-time `axis_map` /
 `transform_matrix`, so calibration doesn't move them.

@@ -248,17 +248,26 @@ Details:
   between are lost. A release without a break before it does nothing. Do not read during the break on any platform.
 - `load_settings()` on ESP32 and ESP8266 applies a held break again. The line can leave the break level for a moment
   while the port is set up.
-- A component that needs the line physically low calls `uart.validate_tx_break()` in its final validation. It
-  rejects a bus where `set_tx_break()` would return `false`: a UART without a break, no `tx_pin` or an inverted
-  one, LibreTiny software serial, and the hardware UART the logger writes to (LibreTiny, ESP8266). Where the board
-  data cannot tell, it logs a warning and the request is refused at run time. `path` is where the errors point,
-  `what` starts each message:
+- A component that needs the line physically low calls `uart.validate_tx_break(bus, path, what)`, a plain
+  function, in its final validation. It rejects a bus that cannot hold the line low: a UART without a break, no
+  `tx_pin` or an inverted one, LibreTiny software serial, and the hardware UART the logger writes to. On LibreTiny
+  `set_tx_break()` refuses that port at run time; on ESP8266 it would hold the line, but the logger's output would be
+  cut, so only the validation catches it. Where the board data cannot tell, it logs a warning and the request is
+  refused at run time. `path` is where the errors point, `what` starts each message:
 
   ```python
-  def _final_validate(config: ConfigType) -> ConfigType:
+  from esphome.components import uart
+  from esphome.const import CONF_UART_ID
+  import esphome.final_validate as fv
+  from esphome.types import ConfigType
+
+
+  def _final_validate(config: ConfigType) -> None:
       bus = fv.get_declaring_config(config[CONF_UART_ID])
       uart.validate_tx_break(bus, [CONF_UART_ID], "my_device")
-      return config
+
+
+  FINAL_VALIDATE_SCHEMA = _final_validate
   ```
 
 How each platform holds the line:

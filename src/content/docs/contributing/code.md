@@ -232,8 +232,10 @@ The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome
 `StringRef` (`esphome/core/string_ref.h`) is a pointer and a length into text owned by someone else, such as an MQTT
 payload or an entity's state. It reads like `std::string_view`: `c_str()`, `data()`, `size()`, `empty()`, `front()`,
 `back()`, `[]` and `begin()`/`end()`, and it compares with `==` against a literal or another string. Read it without
-copying; build a `std::string` only when the text must outlive the call. `data()`, `front()` and `back()` are available
-in ESPHome 2027.1.0 and later (esphome/esphome#23974).
+copying; build a `std::string` only when the text must outlive the call. The text is not always NUL-terminated, and an
+empty `StringRef` may hold a null pointer, so pass `c_str()` or `data()` with `size()` (`%.*s` in a log line) rather
+than to an API that expects a C string, and check `empty()` before calling `front()` or `back()`. `data()`, `front()`
+and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
 
 #### STL container guidelines
 

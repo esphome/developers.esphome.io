@@ -38,7 +38,8 @@ instead.
   reports brightness would lose dimming in a build where every light is `BINARY`; its config dump then logs `Has
   brightness but is LightType.BINARY`.
 - The schema constants still work for now, and a platform on the untyped `light.LIGHT_SCHEMA` keeps all of the light
-  code, but each logs:
+  code, but each logs a warning that names the constant and, for the typed constants, the `LightType` to pass. For
+  `light.LIGHT_SCHEMA`:
 
 ```text
 Using `light.LIGHT_SCHEMA` is deprecated and will be removed in ESPHome 2027.7.0. Please use

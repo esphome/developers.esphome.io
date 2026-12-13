@@ -128,7 +128,8 @@ ESP_LOGCONFIG(TAG, "  Address: %s", ble_device_base::format_address_to(addr_buf,
 ```
 
 To get the six address bytes instead (for an SDK call or a nonce), use
-`ble_device_base::uint64_to_mac_msb_first(address, out)`.
+`ble_device_base::uint64_to_mac_msb_first(address, out)`. `format_address_to()` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#24269).
 
 A listener-only component includes `ble_device_base/ble_device.h`, as above. A consumer that
 calls hub methods (`BLEHub::get_capabilities()`, `request_scan_mode()`) includes

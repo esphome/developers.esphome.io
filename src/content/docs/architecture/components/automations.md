@@ -463,9 +463,9 @@ When each automation needs its own stored value next to it, such as a threshold 
 
 ### Automations the component stops
 
-Use `automation.build_trigger_target` when the component itself fires an automation and also stops it, such as the template switch `turn_on_action`, which stops the previous action before the next one
-starts. If the component only fires the automation, use `build_trigger_callback` or `build_callback_automation`
-instead.
+Use `automation.build_trigger_target` when the component itself fires an automation and also stops it, such as the
+template switch `turn_on_action`, which stops the previous action before the next one starts. If the component only
+fires the automation, use `build_trigger_callback` or `build_callback_automation` instead.
 
 The component keeps a `TriggerTarget<Ts...>` member, which is one function pointer, the same size as the `Trigger`
 member it replaces. It has the same `trigger()` and `stop_action()` as `Trigger`, and `has_value()` says whether codegen

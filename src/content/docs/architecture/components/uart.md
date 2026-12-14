@@ -123,8 +123,16 @@ CONFIG_SCHEMA = cv.All(
 To give the forwarding UART the source's settings in C++, call `uart.apply_inherited_settings(var, uart_id)` from
 `to_code`. It adds `set_baud_rate()`, `set_data_bits()`, `set_stop_bits()` and `set_parity()` on `var` with the values
 of the UART that `inherit_settings()` named for `uart_id`, following every hop. It raises `ValueError` when
-`inherit_settings()` was not called for `uart_id`. It is available in ESPHome 2027.1.0 and later
-(esphome/esphome#23985).
+`inherit_settings()` was not called for `uart_id`. Pass the forwarding UART's own id, the one `inherit_settings()`
+was given first:
+
+```python
+async def to_code(config: ConfigType) -> None:
+    var = await cg.get_variable(config[CONF_ID])
+    uart.apply_inherited_settings(var, config[CONF_ID])
+```
+
+It is available in ESPHome 2027.1.0 and later (esphome/esphome#23985).
 
 ## C++
 

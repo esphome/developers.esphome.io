@@ -1,6 +1,8 @@
 ---
-title: "Modbus hub queries"
+title: "Modbus"
 ---
+
+## Hub queries
 
 A component that is the UART of a `modbus` hub can ask the `modbus` component about the hubs on it instead of reading
 the `modbus` config itself. The functions are plain functions in `esphome.components.modbus`, not coroutines. Each
@@ -13,5 +15,20 @@ takes the full config; `hub_roles()` and `server_addresses()` also take the UART
   validation.
 - `longest_client_wait_ms(full, skip_uart_ids)` returns `turnaround_time` plus `send_wait_time` of the slowest client
   hub whose UART is not in `skip_uart_ids`, or 0 without one.
+
+`full` is the whole configuration, `fv.full_config.get()`.
+
+```python
+import esphome.final_validate as fv
+from esphome.components import modbus
+
+
+async def to_code(config: ConfigType) -> None:
+    full = fv.full_config.get()
+    uart_id = str(config[CONF_UART_ID])
+    if "server" in modbus.hub_roles(full, uart_id):
+        for address in modbus.server_addresses(full, uart_id):
+            ...
+```
 
 These functions are available in ESPHome 2027.1.0 and later (esphome/esphome#23984).

@@ -421,7 +421,7 @@ def _mark_multi_client(config: ConfigType) -> ConfigType:
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
-            cv.GenerateID(): cv.declare_id(MyLink),
+            cv.GenerateID(): cv.All(cv.declare_id(MyLink), uart.mark_unclocked),
             cv.Optional(CONF_MAX_CONNECTIONS, default=1): cv.int_range(min=1, max=8),
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -429,9 +429,33 @@ CONFIG_SCHEMA = cv.All(
 )
 ```
 
-A component that passes bytes on without reading the protocol, and so cannot tell which client a reply is for, calls
-`uart.is_multi_client(config[CONF_UART_ID])` from `FINAL_VALIDATE_SCHEMA` and rejects such a UART with a message
-that names the fix. Like `is_unclocked()`, it compares ids by name and is a plain function.
+Over TCP the bytes also arrive without the timing of a serial line, so the id is marked with `uart.mark_unclocked`
+too (see [UARTs Without Line Timing](#uarts-without-line-timing)).
+
+A component that passes bytes on without reading the protocol, and so cannot tell which client a reply is for, checks
+the UART with `uart.is_multi_client()` and rejects it with a message that names the fix. The check must run in
+`FINAL_VALIDATE_SCHEMA`: the mark is made while the UART's own schema runs, which can come later in the YAML.
+
+```python
+from esphome.components import uart
+import esphome.config_validation as cv
+from esphome.const import CONF_UART_ID
+from esphome.types import ConfigType
+
+
+def _reject_multi_client(config: ConfigType) -> None:
+    if uart.is_multi_client(config[CONF_UART_ID]):
+        raise cv.Invalid(
+            "This UART serves several clients at once, so a reply cannot be tied to the client that asked; "
+            "set max_connections to 1",
+            path=[CONF_UART_ID],
+        )
+
+
+FINAL_VALIDATE_SCHEMA = _reject_multi_client
+```
+
+Like `is_unclocked()`, it compares ids by name and is a plain function.
 It is available in ESPHome 2027.1.0 and later (esphome/esphome#24232).
 
 ## Components that own a UART

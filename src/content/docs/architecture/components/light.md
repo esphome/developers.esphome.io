@@ -54,12 +54,16 @@ from esphome.components.light import LightType
 CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB)
 ```
 
-`LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and picks which of
-the underlying schemas (`BINARY_LIGHT_SCHEMA`, `BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `RGB_LIGHT_SCHEMA` or
-`ADDRESSABLE_LIGHT_SCHEMA`) your platform extends, which in turn determines which options are available (for example
-`gamma_correct` and `default_transition_length` only apply from `BRIGHTNESS_ONLY` upwards, and `color_correct` /
-`power_supply` only apply to `ADDRESSABLE`) and which class of effects (`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`,
-`RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
+`LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and decides which
+options are available (for example `gamma_correct` and `default_transition_length` only apply from `BRIGHTNESS_ONLY`
+upwards, and `color_correct` / `power_supply` only apply to `ADDRESSABLE`) and which class of effects
+(`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`, `RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
+
+The type also tells code generation what the light can do, which the C++ compiler cannot see through the virtual
+`get_traits()`. Pick the type that covers every color mode `get_traits()` can report: `BINARY` only for an output that
+reports nothing but `ColorMode::ON_OFF`. When every light in a build is `BINARY`, the color mode and transition code of
+`LightCall` is left out of the firmware (ESPHome 2027.1.0 and later, esphome/esphome#24020), so a `BINARY` output that
+reports brightness would lose dimming.
 
 Unlike `sensor.sensor_schema()` or `switch.switch_schema()`, the generated ID is declared under `CONF_OUTPUT_ID`, not
 `CONF_ID` - the `id:` the user sets on a light refers to the `LightState`, whose ID is already declared by the base
@@ -75,15 +79,18 @@ CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB).extend(
 )
 ```
 
-If you don't need `light_schema()`'s convenience defaults (`entity_category`, `icon`, `default_restore_mode`), you can
-instead extend the underlying schema constant directly and declare the output ID yourself, as several in-tree
-components do:
+`light.light_schema()` is the only supported form. The schema constants (`light.LIGHT_SCHEMA`,
+`light.BINARY_LIGHT_SCHEMA`, `light.BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `light.RGB_LIGHT_SCHEMA` and
+`light.ADDRESSABLE_LIGHT_SCHEMA`) are deprecated in ESPHome 2027.1.0, log a warning, and will be removed in 2027.7.0.
+See [Light Schema Constants Deprecated](/blog/2026/12/08/light-schema-constants-deprecated/).
+
+The typed schemas accept `effects:`. If every write of your light is a command to another device, so that each effect
+step would be one, reject the key as the `homeassistant` light does:
 
 ```python
-CONFIG_SCHEMA = light.RGB_LIGHT_SCHEMA.extend(
+CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.BINARY).extend(
     {
-        cv.GenerateID(CONF_OUTPUT_ID): cv.declare_id(MyLightOutput),
-        ...
+        cv.Optional(CONF_EFFECTS): cv.invalid("This light does not support effects"),
     }
 )
 ```

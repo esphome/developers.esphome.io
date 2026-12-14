@@ -13,3 +13,5 @@ takes the full config; `hub_roles()` and `server_addresses()` also take the UART
   validation.
 - `longest_client_wait_ms(full, skip_uart_ids)` returns `turnaround_time` plus `send_wait_time` of the slowest client
   hub whose UART is not in `skip_uart_ids`, or 0 without one.
+
+These functions are available in ESPHome 2027.1.0 and later (esphome/esphome#23984).

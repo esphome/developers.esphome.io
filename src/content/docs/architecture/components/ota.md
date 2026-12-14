@@ -69,12 +69,13 @@ an event came from. Move to the global listener and filter on the component you 
 ```cpp
 // Before
 class MyComponent : public Component, public ota::OTAStateListener {
+  void setup() override { this->ota_parent_->add_state_listener(this); }
   void on_ota_state(ota::OTAState state, float progress, uint8_t error) override;
 };
-this->ota_parent_->add_state_listener(this);
 
 // After
 class MyComponent : public Component, public ota::OTAGlobalStateListener {
+  void setup() override { ota::get_global_ota_callback()->add_global_state_listener(this); }
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error,
                            ota::OTAComponent *component) override {
     if (component != this->ota_parent_)
@@ -82,7 +83,6 @@ class MyComponent : public Component, public ota::OTAGlobalStateListener {
     // as before
   }
 };
-ota::get_global_ota_callback()->add_global_state_listener(this);
 ```
 
 In Python, replace `ota.request_ota_state_listeners()` or `ota.request_ota_component_state_listeners()` with

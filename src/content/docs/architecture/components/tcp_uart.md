@@ -9,9 +9,9 @@ buffer in place instead of copying it with `read_array()`. The header is `esphom
   next `loop()` of the `tcp_uart`.
 - `consume(len)` marks the first `len` of them as read, or all of them if there are fewer. A frame that is not
   complete yet stays unconsumed and is still at the front of `unread()` after more bytes arrive.
-- `close_turn()` drops the unread bytes and closes the connection with the turn: a client reconnects, a server takes the
-  next connection. Use it when nothing in the stream marks where the next frame starts, for example after a header
-  with a bad length.
+- `close_turn()` drops the unread bytes and closes the connection with the turn: a client reconnects, a server takes
+  the next connection. Use it when nothing in the stream marks where the next frame starts, for example after a header
+  with a bad length. Calling it again after the connection is closed does not delay the reconnect.
 
 With several connections (`max_connections` above 1), bytes that are not consumed keep the turn of their connection,
 also after `release_turn()`. `release_turn(rest)` reads the `rest` of a started request even while its first bytes are
@@ -25,3 +25,5 @@ if (used != 0) {
   this->parent_->consume(used);
 }
 ```
+
+These calls are available in ESPHome 2027.1.0 and later (esphome/esphome#23986).

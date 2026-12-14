@@ -8,26 +8,26 @@ A component that is the UART of a `modbus` hub can ask the `modbus` component ab
 the `modbus` config itself. The functions are plain functions in `esphome.components.modbus`, not coroutines. Each
 takes the full config; `hub_roles()` and `server_addresses()` also take the UART's id as a string.
 
-- `hub_roles(full, uart_id)` returns the roles (`"client"` or `"server"`) of the hubs on that UART, for final
-  validation.
+- `hub_roles(full, uart_id)` returns the roles (`"client"` or `"server"`) of the hubs on that UART. It reads only the
+  configuration, so it works in final validation and in `to_code`.
 - `server_addresses(full, uart_id)` returns the sorted addresses of the server devices on those hubs. Server devices
   record their address in `final_validate_modbus_device(..., role="server")`, so call it from `to_code`, after final
   validation.
 - `longest_client_wait_ms(full, skip_uart_ids)` returns `turnaround_time` plus `send_wait_time` of the slowest client
-  hub whose UART is not in `skip_uart_ids`, or 0 without one.
+  hub whose UART is not in `skip_uart_ids`, a set of UART ids as strings, or 0 without one.
 
 `full` is the whole configuration, `fv.full_config.get()`.
 
 ```python
 from esphome.components import modbus
-from esphome.const import CONF_UART_ID
+from esphome.const import CONF_ID
 import esphome.final_validate as fv
 from esphome.types import ConfigType
 
 
 async def to_code(config: ConfigType) -> None:
     full = fv.full_config.get()
-    uart_id = str(config[CONF_UART_ID])
+    uart_id = str(config[CONF_ID])  # this component is the hub's UART
     if "server" in modbus.hub_roles(full, uart_id):
         for address in modbus.server_addresses(full, uart_id):
             ...

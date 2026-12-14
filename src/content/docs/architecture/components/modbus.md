@@ -19,8 +19,10 @@ takes the full config; `hub_roles()` and `server_addresses()` also take the UART
 `full` is the whole configuration, `fv.full_config.get()`.
 
 ```python
-import esphome.final_validate as fv
 from esphome.components import modbus
+from esphome.const import CONF_UART_ID
+import esphome.final_validate as fv
+from esphome.types import ConfigType
 
 
 async def to_code(config: ConfigType) -> None:

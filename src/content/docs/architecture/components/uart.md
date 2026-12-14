@@ -248,15 +248,27 @@ Details:
   between are lost. A release without a break before it does nothing. Do not read during the break on any platform.
 - `load_settings()` on ESP32 and ESP8266 applies a held break again. The line can leave the break level for a moment
   while the port is set up.
-- A component that needs the line physically low should reject an inverted `tx_pin` and a bus without one in its
-  final validation. `uart.NATIVE_UART_CLASSES` holds the class names of the UARTs of the microcontroller:
+- A component that needs the line physically low calls `uart.validate_tx_break(bus, path, what)`, a plain
+  function, in its final validation. It rejects a bus that cannot hold the line low: a UART without a break, no
+  `tx_pin` or an inverted one, LibreTiny software serial, and the hardware UART the logger writes to. On LibreTiny
+  `set_tx_break()` refuses that port at run time; on ESP8266 it would hold the line, but the logger's output would be
+  cut, so only the validation catches it. Where the board data cannot tell (unknown pins or an unknown logger port on
+  LibreTiny), it logs a warning instead, and `set_tx_break()` may still return `false` at run time. `path` is where the
+  errors point, `what` starts each message:
 
   ```python
-  bus = fv.get_declaring_config(config[CONF_UART_ID])
-  if str(bus[CONF_ID].type) not in uart.NATIVE_UART_CLASSES or CONF_TX_PIN not in bus:
-      raise cv.Invalid("requires a UART bus of the microcontroller with a tx_pin")
-  if bus[CONF_TX_PIN].get(CONF_INVERTED, False):
-      raise cv.Invalid("requires a tx_pin that is not inverted")
+  from esphome.components import uart
+  from esphome.const import CONF_UART_ID
+  import esphome.final_validate as fv
+  from esphome.types import ConfigType
+
+
+  def _final_validate(config: ConfigType) -> None:
+      bus = fv.get_declaring_config(config[CONF_UART_ID])
+      uart.validate_tx_break(bus, [CONF_UART_ID], "my_device")
+
+
+  FINAL_VALIDATE_SCHEMA = _final_validate
   ```
 
 How each platform holds the line:
@@ -269,7 +281,9 @@ How each platform holds the line:
 | LibreTiny | port closed, pin driven as a GPIO, port opened again | not supported, returns `false` |
 
 `set_tx_break()` and `uart.request_tx_break()` are available in ESPHome 2026.12.0 and later (esphome/esphome#22986).
-The `tuya` component uses them for `mcu_watchdog` with `action: reset` (esphome/esphome#22914).
+`uart.validate_tx_break()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24003).
+The `tuya` component uses `set_tx_break()` and `uart.request_tx_break()` for `mcu_watchdog` with `action: reset`
+(esphome/esphome#22914).
 
 ## UARTs Without Line Timing
 

@@ -116,4 +116,5 @@ If you have questions about migrating your external component, please ask in:
 ## Related Documentation
 
 - [OTA Updates: Listening for OTA State](/architecture/components/ota/#listening-for-ota-state)
-- [PR #23792: Use one OTA listener list and deprecate add_state_listener()](https://github.com/esphome/esphome/pull/23792)
+- [PR #23792: Use one OTA listener list and deprecate
+  add_state_listener()](https://github.com/esphome/esphome/pull/23792)

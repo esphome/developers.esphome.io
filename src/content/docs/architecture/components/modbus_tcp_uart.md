@@ -5,7 +5,7 @@ title: "Modbus TCP framing"
 The MBAP helpers turn one Modbus RTU frame into one Modbus TCP frame, and back. The header is
 `esphome/components/modbus_tcp_uart/mbap.h`. It is header-only. A build that does not include it compiles none of it.
 It does not link the Modbus hub and does not need the `modbus` component: `take_rtu` uses `rtu_frame_length`, which
-gives the same frame lengths as the hub's parser, except that it reads the 2-byte byte count of a Read FIFO Queue reply.
+gives the same frame lengths as the hub's parser.
 
 `tcp_uart` and `uart_tcp` do not include the header. They copy bytes. The `modbus_tcp_uart` component includes it.
 That component is a UART in front of a raw `tcp_uart`. It does not open a socket.

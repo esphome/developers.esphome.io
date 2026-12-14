@@ -128,7 +128,8 @@ was given first:
 
 ```python
 async def to_code(config: ConfigType) -> None:
-    var = await cg.get_variable(config[CONF_ID])
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
     uart.apply_inherited_settings(var, config[CONF_ID])
 ```
 

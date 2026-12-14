@@ -44,4 +44,4 @@ async def to_code(config):
     esp32.require_mbedtls_curve25519()
 ```
 
-`require_mbedtls_curve25519()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24094).
+`require_mbedtls_curve25519()` is available in ESPHome 2026.12.0 and later (esphome/esphome#24094).

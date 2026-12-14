@@ -104,6 +104,8 @@ export default defineConfig({
                 "architecture/components/ethernet",
                 "architecture/components/canopen",
                 "architecture/components/sendspin",
+                "architecture/components/tflite_audio_engine",
+                "architecture/components/tflite_audio_window",
                 "architecture/components/runtime_image",
                 "architecture/components/storage",
                 "architecture/components/filesystem",

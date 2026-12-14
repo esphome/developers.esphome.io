@@ -5,8 +5,8 @@ authors: bdraco
 ---
 
 Components now listen for OTA state changes through one global listener list. The per-component
-`OTAComponent::add_state_listener()` and `ota::OTAStateListener` warn at compile time in **ESPHome 2027.1.0** and will
-be removed in **ESPHome 2027.7.0**.
+`OTAComponent::add_state_listener()` warns at compile time in **ESPHome 2027.1.0**, and it and `ota::OTAStateListener`
+will be removed in **ESPHome 2027.7.0**.
 
 The global listener already says which OTA component an update came from, so a component that only cares about one of
 them filters on that pointer.
@@ -29,7 +29,7 @@ heap block made at boot, even when nothing registered on it.
   calls, so it needs no heap.
 - http_request update and the seven in-tree global listeners use it, so no in-tree build carries the per-component
   list any more. The saving is 8 to 16 bytes of RAM and 20 to 176 bytes of flash, depending on the configuration.
-- `add_state_listener()` still works but warns when it is compiled, and `ota.request_ota_state_listeners()` keeps
+- `add_state_listener()` still works but warns when a component calls it, and `ota.request_ota_state_listeners()` keeps
   working for older external components: it reserves a global slot and compiles in `add_state_listener()`.
 
 ### Changes
@@ -45,8 +45,8 @@ heap block made at boot, even when nothing registered on it.
 - derive from `ota::OTAStateListener` and implement `on_ota_state()`;
 - call `ota.request_ota_state_listeners()` or `ota.request_ota_component_state_listeners()` in `to_code`.
 
-**Users** of such external components see a compile warning. Please ask the component's maintainer to update it. YAML
-configurations need no change.
+**Users** of an external component that calls `add_state_listener()` see a compile warning. Please ask the
+component's maintainer to update it. YAML configurations need no change.
 
 ## Migration Guide
 
@@ -68,12 +68,13 @@ you used to register with:
 ```cpp
 // Before
 class MyComponent : public Component, public ota::OTAStateListener {
+  void setup() override { this->ota_parent_->add_state_listener(this); }
   void on_ota_state(ota::OTAState state, float progress, uint8_t error) override;
 };
-this->ota_parent_->add_state_listener(this);
 
 // After
 class MyComponent : public Component, public ota::OTAGlobalStateListener {
+  void setup() override { ota::get_global_ota_callback()->add_global_state_listener(this); }
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error,
                            ota::OTAComponent *component) override {
     if (component != this->ota_parent_)
@@ -81,7 +82,6 @@ class MyComponent : public Component, public ota::OTAGlobalStateListener {
     // as before
   }
 };
-ota::get_global_ota_callback()->add_global_state_listener(this);
 ```
 
 A component that reacts to any OTA component, for example to stop a radio scan during an update, leaves out the
@@ -102,8 +102,7 @@ else:
 
 ## Timeline
 
-- **ESPHome 2027.1.0 (January 2027):** one global OTA listener list; `add_state_listener()` and
-  `ota::OTAStateListener` warn at compile time
+- **ESPHome 2027.1.0 (January 2027):** one global OTA listener list; `add_state_listener()` warns at compile time
 - **ESPHome 2027.7.0 (July 2027):** `add_state_listener()` and `ota::OTAStateListener` are removed
 
 ## Questions?

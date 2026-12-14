@@ -10,7 +10,9 @@ react to an update, for example to stop a radio scan while the new firmware is w
 One global listener list hears every OTA component. Reserve a slot for it in the component's `to_code`:
 
 ```python
+import esphome.codegen as cg
 from esphome.components import ota
+from esphome.types import ConfigType
 
 
 async def to_code(config: ConfigType) -> None:

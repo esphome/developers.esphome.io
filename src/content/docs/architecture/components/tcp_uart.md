@@ -1,6 +1,8 @@
 ---
-title: "Reading a TCP UART in place"
+title: "TCP UART"
 ---
+
+## Reading in place
 
 `tcp_uart` keeps the bytes it received in its own buffer. A component that parses frames on top of it can read that
 buffer in place instead of copying it with `read_array()`. The header is `esphome/components/tcp_uart/tcp_uart.h`.
@@ -13,10 +15,11 @@ buffer in place instead of copying it with `read_array()`. The header is `esphom
   the next connection. Use it when nothing in the stream marks where the next frame starts, for example after a header
   with a bad length. Calling it again after the connection is closed does not delay the reconnect.
 
-With several connections (`max_connections` above 1), bytes that are not consumed keep the turn of their connection,
-also after `release_turn()`. `release_turn(rest)` reads the `rest` of a started request even while its first bytes are
-still unread. If the rest does not come within `turn_timeout`, the turn ends, its unread bytes are dropped and that
-connection closes, so the late rest is never read as the start of a new request.
+With several connections (`max_connections` above 1), only one connection is read at a time; it is said to have the
+turn, and `turn_timeout` is how long the turn waits for the rest of a request. Bytes that are not consumed keep the turn
+of their connection, also after `release_turn()`. `release_turn(rest)` reads the `rest` of a started request even while
+its first bytes are still unread. If the rest does not come within `turn_timeout`, the turn ends, its unread bytes are
+dropped and that connection closes, so the late rest is never read as the start of a new request.
 
 ```cpp
 const std::span<const uint8_t> data = this->parent_->unread();

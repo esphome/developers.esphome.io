@@ -31,8 +31,8 @@ includes every elliptic curve except P-256. A component that uses this crypto on
 asks for it:
 
 - `esp32.require_mbedtls_ecp()`: keep elliptic curve support (ECDH and ECDSA), for example to sign with a P-256 key.
-- `esp32.require_mbedtls_curve25519()`: also keep the Curve25519 curve, for an X25519 key exchange. Zigbee's dynamic
-  link keys use it.
+- `esp32.require_mbedtls_curve25519()`: keep the Curve25519 curve as well, for an X25519 key exchange. It calls
+  `require_mbedtls_ecp()` itself, so one call is enough. Zigbee's dynamic link keys use it.
 
 The other curves stay trimmed, and a value the user sets in `sdkconfig_options` still wins.
 

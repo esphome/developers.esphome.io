@@ -671,7 +671,8 @@ a whole `poll_period` later, and stops polling as soon as the ACK is in.
 
 - **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
   Without them, or for a socket not made with `socket_loop_monitored()` or `accept_loop_monitored()`, it returns
-  `false`, so the caller stops at its own limit. The API sockets are monitored.
+  `false`, so the caller stops at its own limit. The API sockets are monitored. The raw TCP sockets used on ESP8266
+  and RP2 always return `false`.
 - **True is not proof of delivery.** It is also `true` when nothing on the socket can still be acknowledged: a socket
   that is not TCP, a listening socket, or a connection that is gone.
 - **Always bound the wait.** A peer may never acknowledge.
@@ -681,7 +682,7 @@ C code holding the lwIP core lock can call `esphome_lwip_tcp_all_acked(struct lw
 (`esphome/core/lwip_fast_select.h`), next to `esphome_lwip_set_nodelay()`. It returns `true` for a socket that is not a
 live TCP connection (not TCP, listening, or gone), since nothing on it can still be acknowledged.
 
-Both are available in ESPHome RELEASE and later (esphome/esphome#24250).
+Both are available in ESPHome 2027.1.0 and later (esphome/esphome#24250).
 
 ### Gating optional features behind conditional compilation
 

@@ -100,6 +100,7 @@ export default defineConfig({
                 "architecture/components/tcp_listener",
                 "architecture/components/web_server_idf",
                 "architecture/components/mdns",
+                "architecture/components/ota",
                 "architecture/components/ethernet",
                 "architecture/components/canopen",
                 "architecture/components/sendspin",

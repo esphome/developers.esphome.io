@@ -666,8 +666,8 @@ this->set_interval(ACK_POLL_ID, 100, [this]() {
 });
 ```
 
-OpenThread uses it: a sleepy Thread child polls its parent after a write, so the peer's ACK arrives at once instead of
-a whole `poll_period` later, and stops polling as soon as the ACK is in.
+For example, a sleepy Thread child can poll its parent after a write, so the peer's ACK arrives at once instead of a
+whole `poll_period` later, and stop polling as soon as the ACK is in.
 
 - **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
   Without them, or for a socket not made with `socket_loop_monitored()` or `accept_loop_monitored()`, it returns

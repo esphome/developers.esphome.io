@@ -29,4 +29,4 @@ if (used != 0) {
 }
 ```
 
-These calls are available in ESPHome 2027.1.0 and later (esphome/esphome#23986).
+`unread()`, `consume()` and `close_turn()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23986).

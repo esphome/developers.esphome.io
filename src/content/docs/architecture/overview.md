@@ -124,8 +124,7 @@ This method is also automatically loaded and invoked by the ESPHome core. Here's
 import esphome.codegen as cg
 
 async def to_code(config):
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 
     cg.add(var.set_my_required_key(config[CONF_MY_REQUIRED_KEY]))
 ```
@@ -189,6 +188,29 @@ size = MyComponent.static_("frame_size")(config[CONF_MODEL])
 buffer = cg.static_buffer(config[CONF_ID], cg.uint8, size, align=4)
 ```
 
+### Static lists
+
+A list of objects whose count codegen knows (one entry per configured sensor, valve or address) is a
+`StaticFixedVector<T>` (`esphome/core/helpers.h`) backed by `cg.static_storage(owner, type_, count)`, instead of a
+`FixedVector<T>` that allocates its array at setup. The storage is raw and aligned, so `push_back` and `emplace_back`
+build the elements in place, and it is never freed. Both refuse to go past the capacity: `push_back` ignores the
+value and `emplace_back` returns `nullptr`:
+
+```python
+storage = cg.static_storage(config[CONF_ID], SensorSource, len(config[CONF_SOURCES]))
+cg.add(var.set_source_storage(storage))
+```
+
+```cpp
+void set_source_storage(std::span<SensorSource> storage) { this->sources_.init(storage); }
+```
+
+`init()` is called once, before any element is added, and the capacity is at most 65535.
+
+The storage is named like a static buffer, so `esphome analyze-memory` counts it under the owner. A count of 0 gives an
+empty span and no storage. A list that only ever exists once per configuration can instead be a `StaticVector<T, N>`
+sized by a codegen define.
+
 ## Runtime
 
 At this point, the Python part of the codebase has completed its work. Let's move on and discuss the C++ part of
@@ -214,6 +236,28 @@ The next method that will be called with your component is `loop()` (or `update(
 latest data from your component and publish them with the provided methods.
 
 Finally, your component must have a `dump_config` method that prints the complete user configuration.
+
+### Threading
+
+Almost everything runs only on the main loop, one thing at a time: `setup()`, `loop()`, `update()`, scheduler
+callbacks, automations, and every entity and its traits, none of which is thread-safe. The scheduler is how code on
+another task or in a network callback gets work onto the loop, and a component's `setup()` or `loop()` is never called
+from outside the loop. RP2's lwIP callbacks run in a low-priority interrupt that the scheduler supports, so they use
+`defer()` like any other network callback. A hardware interrupt handler (ISR) must not call the scheduler: it records
+the work and calls `enable_loop_soon_any_context()`, and the component does the work in `loop()`.
+
+Options such as a fan's preset modes or a select's options are usually set during setup, and when they change later (a
+Home Assistant select receiving new options, for example) that happens on the loop too. Code on another task or in a
+network callback hands its change to the main loop through the scheduler with `defer()`.
+
+The web server is the model to follow. Its request handlers run outside the main loop on every platform: on the ESP-IDF
+HTTP server's task on ESP32, and from the async TCP library's task or network callbacks on ESP8266, RP2040 and
+LibreTiny. A handler fills a `*Call` (`FanCall`, `NumberCall` and so on), which is a plain value, and defers
+`call.perform()`, so the entity only changes on the main loop. Filling the call only reads the entity off the loop (its
+options, or its current state for a toggle), which is accepted because only the loop changes it. Component code
+therefore needs no locks or revalidation against an entity changing under a pending call, whether from another task or
+from a callback that runs inside `perform()`. The one exception: a call that stores an index into options a runtime
+setter can replace (such as `Fan::set_supported_preset_modes()`) checks that index before `perform()` applies it.
 
 ## Further reading
 

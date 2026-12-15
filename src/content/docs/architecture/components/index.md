@@ -498,11 +498,16 @@ These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#2146
 
 A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
 `CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
-when they change. In final validation, `logger.serial_hardware_uart()` and `logger.configured_hardware_uart()`
-(ESPHome 2026.12.0 and later, esphome/esphome#23466) say which UART the logger uses. In `to_code`,
-`network.configured_interfaces()` (esphome/esphome#23323) and `debug_scheduler_enabled()` from `esphome.core.config`
-(esphome/esphome#23451), both 2026.12.0 and later, answer for the network and the scheduler. When none fits, add one
-to the component that owns the setting.
+when they change.
+
+| Helper | Use in | Answers | Since |
+| --- | --- | --- | --- |
+| `logger.serial_hardware_uart()`, `logger.configured_hardware_uart()` | final validation | which UART the logger uses | 2026.12.0 (esphome/esphome#23466) |
+| `network.configured_interfaces()` | `to_code` | which network interfaces are configured | 2026.12.0 (esphome/esphome#23323) |
+| `debug_scheduler_enabled()` from `esphome.core.config` | `to_code` | whether `debug_scheduler` is on | 2026.12.0 (esphome/esphome#23451) |
+| `suspend_loop_enabled()` from `esphome.core.config` | `to_code` | whether `suspend_loop` is on | 2027.1.0 (esphome/esphome#24340) |
+
+When none of these fits, add one to the component that owns the setting.
 
 A hardware resource that only one component may drive is claimed through the component that owns it, and the build
 fails when a second one claims it. On the ESP8266, a component that programs hardware timer 1 calls `use_timer1()`

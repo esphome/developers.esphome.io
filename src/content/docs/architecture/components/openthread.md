@@ -3,8 +3,8 @@ title: "OpenThread Connection State"
 ---
 
 A component can be told when the device joins or leaves the Thread network, instead of polling `is_connected()`.
-Each listener is an [`InstanceCallback`](/contributing/code/#single-callback-slots) in a `StaticVector` sized at code
-generation: with none requested, the list and the code that calls it are left out of the build.
+The callbacks are kept in a `StaticCallbackManager` sized at code generation: with none requested, the list and the
+code that calls it are left out of the build.
 
 ## Python
 
@@ -32,24 +32,20 @@ Register the callback in `setup()`:
 class MyComponent : public Component {
  public:
   void setup() override {
-    openthread::global_openthread_component->add_connect_state_callback(this, [](void *self, bool connected) {
-      static_cast<MyComponent *>(self)->on_openthread_connect_state_(connected);
-    });
+    openthread::global_openthread_component->add_connect_state_callback(
+        [this](bool connected) { this->on_openthread_connect_state_(connected); });
   }
 
  protected:
-  void on_openthread_connect_state_(bool connected) {
-    // On the OpenThread task, not the main loop
-    this->enable_loop_soon_any_context();
-  }
+  void on_openthread_connect_state_(bool connected);
 };
 ```
 
 The callback is called when the OpenThread component's `is_connected()` changes: `true` when the device becomes a
 child or takes a higher role, `false` when it is detached or Thread is disabled.
 
-Unlike the Ethernet and WiFi listeners, it is called from the OpenThread state callback, on the OpenThread task, on
-both ESP32 and nRF52. Do only work that is safe from another task there, such as `enable_loop_soon_any_context()` or
-setting an atomic, and do the rest in `loop()`.
+Like the Ethernet and WiFi listeners, it is called on the main loop, so it may use any component or entity. The
+OpenThread task only records the change and wakes the OpenThread component's `loop()`, which calls the listeners. A
+drop and recovery that both happen before that `loop()` runs are not reported.
 
 The listener was added in esphome/esphome#24339.

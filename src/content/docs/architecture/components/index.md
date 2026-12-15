@@ -60,9 +60,7 @@ CONFIG_SCHEMA = cv.Schema({
 })
 
 async def to_code(config):
-    var = cg.new_Pvariable(config[CONF_ID])
-
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 
     cg.add(var.set_foo(config[CONF_FOO]))
     if bar := config.get(CONF_BAR):
@@ -184,6 +182,50 @@ CONFIG_SCHEMA = cv.Schema(
 )
 ```
 
+When any time period is allowed between two limits, use `cv.time_period_range(validator, min=None, max=None)`. The
+bounds are a string with a unit (`"512ms"`, `"1h"`) or a `TimePeriod`, and either may be left out. It is the same as
+`cv.All()` of the validator and a `cv.Range()`, so the value keeps the type the validator returns and the error text
+does not change:
+
+```python
+# Before
+cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.All(
+    cv.positive_time_period_milliseconds,
+    cv.Range(min=cv.TimePeriod(milliseconds=1), max=cv.TimePeriod(milliseconds=512)),
+),
+
+# After
+cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_range(
+    cv.positive_time_period_milliseconds, min="1ms", max="512ms"
+),
+```
+
+Both bounds are inclusive; for an exclusive bound, keep `cv.All()` with `cv.Range()` and pass `min_included=False` or
+`max_included=False`. `cv.time_period_range()` is available in ESPHome 2027.1.0 and later (esphome/esphome#23905).
+
+Three shortcuts cover the common hardware limits: a positive time period that fits the C++ field it is stored in.
+`cv.uint16_milliseconds(min=None)` allows at most 65535ms, `cv.uint16_seconds(min=None)` at most 65535s, and
+`cv.uint32_microseconds(min=None)` at most 4294967295us. Each is `cv.time_period_range()` of the matching
+`cv.positive_time_period_milliseconds`, `cv.positive_time_period_seconds` or `cv.positive_time_period_microseconds`,
+so `to_code` gets that validator's type and the bounds are inclusive. `min` is a string with a unit or a
+`TimePeriod`, and may be left out:
+
+```python
+# Before
+cv.Optional(CONF_TIMING_BUDGET): cv.All(
+    cv.positive_time_period_microseconds,
+    cv.Range(
+        min=cv.TimePeriod(microseconds=20000),
+        max=cv.TimePeriod(microseconds=4294967295),
+    ),
+),
+
+# After
+cv.Optional(CONF_TIMING_BUDGET): cv.uint32_microseconds(min="20000us"),
+```
+
+All three are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
+
 #### Code generation
 
 The `to_code` method is called after the entire configuration has been validated. It is given the parsed `config`
@@ -192,22 +234,30 @@ object for this instance of this component and uses it to determine exactly what
 object as required/specified.
 
 ```python
-var = cg.new_Pvariable(config[CONF_ID])
+var = await cg.new_component(config)
 ```
 
 `var` becomes a special object that represents the actual C++ object that will be generated. The `CONF_ID` that
 represents the above `cv.GenerateID()` contains both the `id` string and the class name of the component -- in our
-example, this is `ExampleComponent`. Subsequent arguments to `new_Pvariable` are arguments that can be passed to the
-constructor of the class.
+example, this is `ExampleComponent`.
 
-```python
-await cg.register_component(var, config)
-```
+`cg.new_component()` does two things. It creates the object with `cg.new_Pvariable(config[CONF_ID])`, which places it
+in static memory instead of on the heap, and it calls `cg.register_component(var, config)`, which generates the C++
+that registers the component with the application so that its `setup`, `loop` and/or `update` methods are called
+correctly. Any further arguments go to the constructor, for example `await cg.new_component(config, parent)`. Template
+arguments go first, as with `cg.new_Pvariable()`: `await cg.new_component(config, template_args, parent)`. When the
+component's ID is under another key, name it with `id_key`, for example a light output declared under
+`CONF_OUTPUT_ID`: `await cg.new_component(config, id_key=CONF_OUTPUT_ID)`.
 
-This line generates `App.register_component(var)` in C++ which registers the component so that its `setup`, `loop`
-and/or `update` methods are called correctly.
+Create every registered component this way, or with `cg.new_Pvariable()` followed by `cg.register_component()`.
+`cg.Pvariable(id, SubClass.new(...))`, which drivers such as `ili9xxx` use to create a model-specific subclass, also
+places the object in static memory and may be registered the same way. Do not create a component some other way and
+then register it, and do not inherit `Component` through a `virtual` base
+class: the component list is moving into a table built when the firmware is compiled (esphome/esphome#23779), which
+needs each component in static memory with a plain `Component` base. `cg.new_component()` is available in ESPHome
+2027.1.0 and later (esphome/esphome#23782).
 
-For a component on a bus, these two calls and the bus registration are replaced by one helper:
+For a component on a bus, a matching helper creates and registers the component and also registers it on the bus:
 `i2c.new_i2c_component()`, `uart.new_uart_component()`, `spi.new_spi_component()`,
 `modbus.new_modbus_client_component()`, `ble_device_base.new_ble_device_component()` or
 `ble_client.new_ble_node_component()`.
@@ -318,7 +368,7 @@ TensorFlow Lite code generator uses for model arrays.
 Use `DOMAIN` wherever code needs the component's name, instead of repeating the string literal. Inside the component:
 
 ```python
-from esphome.core import CORE
+from esphome.core import core_data_accessor
 
 AUTO_LOAD = ["socket"]
 CODEOWNERS = ["@example"]
@@ -326,11 +376,12 @@ DEPENDENCIES = ["i2c"]
 DOMAIN = "example_component"
 MULTI_CONF = True
 
-
-def _get_data() -> dict:
-    # Per-build state for this component, keyed by its name
-    return CORE.data.setdefault(DOMAIN, {})
+# Per-build state for this component, keyed by its name
+_get_data = core_data_accessor(DOMAIN, dict)
 ```
+
+`core_data_accessor()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23603). Real components keep
+this state in a `@dataclass`, as the [Python idioms](/contributing/code/#python) describe.
 
 From another component, import it under a clear alias:
 
@@ -444,6 +495,26 @@ FINAL_VALIDATE_SCHEMA = fv.unique_platform_key(
   points at the last key, or at the entry itself when `keys` is empty.
 
 These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#21462).
+
+A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
+`CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
+when they change. In final validation, `logger.serial_hardware_uart()` and `logger.configured_hardware_uart()`
+(ESPHome 2026.12.0 and later, esphome/esphome#23466) say which UART the logger uses. In `to_code`,
+`network.configured_interfaces()` (esphome/esphome#23323) and `debug_scheduler_enabled()` from `esphome.core.config`
+(esphome/esphome#23451), both 2026.12.0 and later, answer for the network and the scheduler. When none fits, add one
+to the component that owns the setting.
+
+A hardware resource that only one component may drive is claimed through the component that owns it, and the build
+fails when a second one claims it. On the ESP8266, a component that programs hardware timer 1 calls `use_timer1()`
+from `to_code` (ESPHome 2026.11.0 and later, esphome/esphome#20794):
+
+```python
+async def to_code(config: ConfigType) -> None:
+    if CORE.is_esp8266:
+        from esphome.components.esp8266.const import use_timer1
+
+        use_timer1(DOMAIN)
+```
 
 ### Platform components
 
@@ -799,6 +870,101 @@ call.
   the hub's `dump_config()` with the hub's `TAG`.
 
 Keep a listener class when a child has its own state or timing beyond publishing what the hub passes in.
+
+#### Register fields
+
+A hub that reads status registers describes each field once with `cg.RegisterField(register=, shift=, mask=, on=)`,
+where `on` lists the field values a binary sensor reads as on. A platform subclasses it to add its own columns:
+
+```python
+# my_hub/binary_sensor.py
+from dataclasses import dataclass
+
+from esphome import automation
+
+
+@dataclass(frozen=True, kw_only=True)
+class _StatusBit(cg.RegisterField):
+    key: str
+
+
+_FIELDS = (
+    _StatusBit(key=CONF_CHARGING, register=0, shift=5, mask=0x03, on=(1, 2)),
+    _StatusBit(key=CONF_POWER_GOOD, register=1, shift=7),
+)
+
+
+async def to_code(config: ConfigType) -> None:
+    hub = await cg.get_variable(config[CONF_MY_HUB_ID])
+    sensors = binary_sensor.sub_binary_sensors(config)
+    for field in _FIELDS:
+        if (var := await sensors(field.key, None)) is not None:
+            STATUS_PUBLISHER.add(hub, automation.parent_ref(var).publish_state(field.is_on(STATUS)))
+```
+
+```cpp
+::bs_charging->publish_state(((0b0110 >> ((status[0] >> 5) & 0x03)) & 1));
+::bs_power_good->publish_state(((status[1] >> 7) & 0x01));
+```
+
+A field that names a status word publishes it from a `PROGMEM_STRING_TABLE`, and only when the field changes. Each
+text field's `first` is where its words start in the table:
+
+```cpp
+// my_hub.h
+PROGMEM_STRING_TABLE(MyHubStrings,
+                     "Not Charging",      // 0  charge_status: first=0
+                     "Precharge",         // 1
+                     "Fast Charge",       // 2
+                     "Done",              // 3
+                     "Normal",            // 4  ts_status: first=4
+                     "Cold",              // 5
+                     "Cool",              // 6  ◄── ts_status field 2, worked through below
+                     "Warm",              // 7
+                     "Unknown");          // 8  LAST_INDEX, the default fallback
+```
+
+```python
+# my_hub/text_sensor.py
+from dataclasses import dataclass
+
+MyHubStrings = my_hub_ns.namespace("MyHubStrings")  # the PROGMEM_STRING_TABLE above
+
+
+@dataclass(frozen=True, kw_only=True)
+class _StatusText(cg.RegisterField):
+    key: str
+    first: int
+
+
+_FIELDS = (
+    _StatusText(key=CONF_CHARGE_STATUS, register=0, shift=5, mask=0x03, first=0),
+    _StatusText(key=CONF_TS_STATUS, register=1, shift=3, mask=0x03, first=4),
+)
+
+# in to_code, for each configured field
+text_sensor.add_table_on_change(STATUS_PUBLISHER, hub, var, STATUS, field, table=MyHubStrings, first=field.first)
+```
+
+```cpp
+static uint8_t esphome__ts_status__last = 0xFF;
+text_sensor::publish_table_on_change<MyHubStrings, 0x03, MyHubStrings::LAST_INDEX>(
+    ::ts_status, esphome__ts_status__last, (status[1] >> 3), 4);
+```
+
+Reading it for `ts_status` when `status[1]` is `0b00010000`:
+
+```text
+(status[1] >> 3) & 0x03  =  2
+first + 2  =  4 + 2  =  6  ──►  MyHubStrings[6]  ──►  "Cool"
+```
+
+The static byte keeps the last field value, so the next poll with the same value publishes nothing.
+
+`fallback` picks the string for a field value past the table's end, the last string by default. A bad mask or an on
+value outside the field fails when the row is built. When the states are already a dict of expressions,
+`await STATUS_PUBLISHER.publish_children(hub, sensor.sub_sensors(config), states)` adds one `publish_state` per
+configured child.
 
 ## C++ component structure
 

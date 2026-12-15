@@ -65,6 +65,22 @@ var = await uart.new_uart_component(config)
 Arguments after `config` go to the constructor, for example `await uart.new_uart_component(config, config[CONF_MODE])`.
 [I2C](/architecture/components/i2c#python) and [SPI](/architecture/components/spi#python) have the same helper.
 
+### Checking the UART settings
+
+A device that only works with certain UART settings checks them with `uart.final_validate_device_schema()`. The user
+then gets a clear error when the YAML does not match. When the device needs a fixed framing, pass `framing` with a
+`uart.Framing` value (`F_8N1`, `F_8E1`, `F_8N2` or `F_7E1`). It checks the data bits, parity and stop bits together:
+
+```python
+FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
+    "pm1006", baud_rate=9600, require_rx=True, framing=uart.Framing.F_8N1
+)
+```
+
+`framing` cannot be combined with `data_bits`, `parity` or `stop_bits`; doing so raises `ValueError`. A device that
+needs only some of these settings and accepts any value for the others passes those settings one by one, for example
+`parity="EVEN"` alone. `uart.Framing` is available in ESPHome 2027.1.0 and later (esphome/esphome#23893).
+
 ### Forwarding UARTs
 
 A component that is itself a UART but passes on the bytes of another UART has no baud rate, data bits, parity or stop
@@ -103,6 +119,21 @@ CONFIG_SCHEMA = cv.All(
     _inherit_settings,
 )
 ```
+
+To give the forwarding UART the source's settings in C++, call `uart.apply_inherited_settings(var, uart_id)` from
+`to_code`. It adds `set_baud_rate()`, `set_data_bits()`, `set_stop_bits()` and `set_parity()` on `var` with the values
+of the UART that `inherit_settings()` named for `uart_id`, following every hop. It raises `ValueError` when
+`inherit_settings()` was not called for `uart_id`. Pass the forwarding UART's own id, the one `inherit_settings()`
+was given first:
+
+```python
+async def to_code(config: ConfigType) -> None:
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    uart.apply_inherited_settings(var, config[CONF_ID])
+```
+
+It is available in ESPHome 2027.1.0 and later (esphome/esphome#23985).
 
 ## C++
 
@@ -232,15 +263,27 @@ Details:
   between are lost. A release without a break before it does nothing. Do not read during the break on any platform.
 - `load_settings()` on ESP32 and ESP8266 applies a held break again. The line can leave the break level for a moment
   while the port is set up.
-- A component that needs the line physically low should reject an inverted `tx_pin` and a bus without one in its
-  final validation. `uart.NATIVE_UART_CLASSES` holds the class names of the UARTs of the microcontroller:
+- A component that needs the line physically low calls `uart.validate_tx_break(bus, path, what)`, a plain
+  function, in its final validation. It rejects a bus that cannot hold the line low: a UART without a break, no
+  `tx_pin` or an inverted one, LibreTiny software serial, and the hardware UART the logger writes to. On LibreTiny
+  `set_tx_break()` refuses that port at run time; on ESP8266 it would hold the line, but the logger's output would be
+  cut, so only the validation catches it. Where the board data cannot tell (unknown pins or an unknown logger port on
+  LibreTiny), it logs a warning instead, and `set_tx_break()` may still return `false` at run time. `path` is where the
+  errors point, `what` starts each message:
 
   ```python
-  bus = fv.get_declaring_config(config[CONF_UART_ID])
-  if str(bus[CONF_ID].type) not in uart.NATIVE_UART_CLASSES or CONF_TX_PIN not in bus:
-      raise cv.Invalid("requires a UART bus of the microcontroller with a tx_pin")
-  if bus[CONF_TX_PIN].get(CONF_INVERTED, False):
-      raise cv.Invalid("requires a tx_pin that is not inverted")
+  from esphome.components import uart
+  from esphome.const import CONF_UART_ID
+  import esphome.final_validate as fv
+  from esphome.types import ConfigType
+
+
+  def _final_validate(config: ConfigType) -> None:
+      bus = fv.get_declaring_config(config[CONF_UART_ID])
+      uart.validate_tx_break(bus, [CONF_UART_ID], "my_device")
+
+
+  FINAL_VALIDATE_SCHEMA = _final_validate
   ```
 
 How each platform holds the line:
@@ -253,7 +296,9 @@ How each platform holds the line:
 | LibreTiny | port closed, pin driven as a GPIO, port opened again | not supported, returns `false` |
 
 `set_tx_break()` and `uart.request_tx_break()` are available in ESPHome 2026.12.0 and later (esphome/esphome#22986).
-The `tuya` component uses them for `mcu_watchdog` with `action: reset` (esphome/esphome#22914).
+`uart.validate_tx_break()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24003).
+The `tuya` component uses `set_tx_break()` and `uart.request_tx_break()` for `mcu_watchdog` with `action: reset`
+(esphome/esphome#22914).
 
 ## UARTs Without Line Timing
 
@@ -293,6 +338,23 @@ A UART device that ends a frame after a quiet gap calls `uart.is_unclocked(confi
 while the schemas run, so every `to_code` sees them, whatever the order of the YAML. `is_unclocked()` compares ids by
 name, so a generated id is found too. Both are plain functions, not coroutines.
 
+## Character Times
+
+`UARTComponent` gives the timing of its configured line. `bits_per_char()` counts the start, data, parity and stop
+bits of one character: 10 for 8N1, 11 for 8E1. Data bits that were never set count as 8, stop bits as 1.
+`wire_time_us(chars)` returns how many microseconds `chars` characters take at the baud rate, rounded down and capped at
+`UINT32_MAX`. A baud rate of 0 counts as 1, so it never divides by zero. Both use integer arithmetic only. A
+`UARTDevice` calls them on `this->parent_`.
+
+```cpp
+// A Modbus RTU frame ends after 3.5 characters (7 / 2) of silence, at least 1750 us. + 1 rounds up.
+uint32_t gap_us = std::max<uint32_t>(1750, this->parent_->wire_time_us(7) / 2 + 1);
+```
+
+On the UARTs listed above these times describe the configured line, not when the bytes arrive.
+
+`bits_per_char()` and `wire_time_us()` are available in ESPHome 2026.12.0 and later (esphome/esphome#21273).
+
 ## UARTs Without a Wire
 
 `uart::VirtualUARTComponent` is the receive half of a UART without a wire. Derive from it when a component should be
@@ -325,8 +387,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 ```
 
 The template argument is the size of the RX ring in bytes. Make it hold every byte that can arrive before the reader
@@ -377,6 +438,72 @@ class MyLink final : public uart::VirtualUARTComponent<256>, public Component {
 > [!WARNING]
 > Call `inject_rx()` and the read methods from the main loop only; the base does no locking.
 
+## UARTs With Several Clients
+
+A `tcp_uart` server with `max_connections` above 1 serves several clients over one UART. A component that passes
+bytes on without reading the protocol cannot tie a reply on such a UART to the client that asked. The UART marks its
+id with `uart.mark_multi_client` in a validator of its `CONFIG_SCHEMA`, since the number of clients is known only
+from the configuration:
+
+```python
+import esphome.codegen as cg
+from esphome.components import uart
+import esphome.config_validation as cv
+from esphome.const import CONF_ID, CONF_MAX_CONNECTIONS
+from esphome.types import ConfigType
+
+AUTO_LOAD = ["uart"]
+
+my_link_ns = cg.esphome_ns.namespace("my_link")
+MyLink = my_link_ns.class_("MyLink", uart.UARTComponent, cg.Component)
+
+
+def _mark_multi_client(config: ConfigType) -> ConfigType:
+    if config[CONF_MAX_CONNECTIONS] > 1:
+        uart.mark_multi_client(config[CONF_ID])
+    return config
+
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.All(cv.declare_id(MyLink), uart.mark_unclocked),
+            cv.Optional(CONF_MAX_CONNECTIONS, default=1): cv.int_range(min=1, max=8),
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+    _mark_multi_client,
+)
+```
+
+Over TCP the bytes also arrive without the timing of a serial line, so the id is marked with `uart.mark_unclocked`
+too (see [UARTs Without Line Timing](#uarts-without-line-timing)).
+
+A component that passes bytes on without reading the protocol, and so cannot tell which client a reply is for, checks
+the UART with `uart.is_multi_client()` and rejects it with a message that names the fix. The check must run in
+`FINAL_VALIDATE_SCHEMA`: the mark is made while the UART's own schema runs, which can come later in the YAML.
+
+```python
+from esphome.components import uart
+import esphome.config_validation as cv
+from esphome.const import CONF_UART_ID
+from esphome.types import ConfigType
+
+
+def _reject_multi_client(config: ConfigType) -> None:
+    if uart.is_multi_client(config[CONF_UART_ID]):
+        raise cv.Invalid(
+            "This UART serves several clients at once, so a reply cannot be tied to the client that asked; "
+            "set max_connections to 1",
+            path=[CONF_UART_ID],
+        )
+
+
+FINAL_VALIDATE_SCHEMA = _reject_multi_client
+```
+
+Like `is_unclocked()`, it compares ids by name and is a plain function.
+It is available in ESPHome 2027.1.0 and later (esphome/esphome#24232).
+
 ## Components that own a UART
 
 A component that copies bytes into a UART from a faster source, such as a socket, should not block on the line.
@@ -424,11 +551,14 @@ def _final_validate(config: ConfigType) -> None:
 FINAL_VALIDATE_SCHEMA = _final_validate
 ```
 
-`uart.claim_exclusive(config, owner, conf_key="uart_id")` is a plain function, not a coroutine. It claims the UART
-that `config[conf_key]` names and rejects a second claim of that UART by the same owner, even under another key, any
-other component that names it by `uart_id` or `conf_key`, and a `dummy_receiver` in the UART's `debug`. `owner` is the
-component's top-level config key: the check skips that domain and keeps the claims per owner in
-`fv.full_config.get().data["uart_exclusive"]`.
+`uart.claim_exclusive(config, owner, conf_key="uart_id", scan_keys=None)` is a plain function, not a coroutine. It
+claims the UART that `config[conf_key]` names and rejects a second claim of that UART by the same owner, even under
+another key, any other component that names it by one of `scan_keys` (`uart_id` and `conf_key` if not given), and a
+`dummy_receiver` in the UART's `debug`. `owner` is the component's top-level config key: the check skips that domain
+and keeps the claims per owner in `fv.full_config.get().data["uart_exclusive"]`.
+`scan_keys` leaves out keys under which other components name the same UART on purpose, for example the sensor
+platforms of the claiming component; an empty tuple skips the check of other components. `scan_keys` is available in
+ESPHome 2027.1.0 and later (esphome/esphome#23985).
 Grouped CI builds share one bus between components, so in testing mode other components are not checked. `uart_tcp`
 uses it, and the `cdc_acm_uart` bridge platform claims both its `uart_id` and its `usb_cdc_acm_id` with the owner
 `bridge`, so a second bridge on the same UART or the same CDC-ACM interface is rejected.

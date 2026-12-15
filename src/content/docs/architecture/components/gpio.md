@@ -121,6 +121,44 @@ the two levels back to back. The call blocks for the pulse. Unlike `pulse_reset(
 check it for null, so set the pin up in `setup()` and pass only a configured pin.
 It is available in ESPHome 2026.12.0 and later (esphome/esphome#23032).
 
+### Waking the loop from a pin interrupt
+
+Many chips raise an interrupt line when they have data or an event, and the driver only needs its `loop()` to run
+so it can read the chip over the bus. `setup_wake_interrupt()` from `esphome/core/gpio.h` sets up the pin and
+attaches an interrupt that calls `enable_loop_soon_any_context()` on the component, so the component needs no
+handler of its own:
+
+```cpp
+void DS3231Component::setup() {
+  // ...
+  // INT/SQW is open drain and active low: a falling edge means an enabled alarm matched.
+  setup_wake_interrupt(this->interrupt_pin_, this, gpio::INTERRUPT_FALLING_EDGE);
+}
+```
+
+The pin is a `GPIOPin *`, so the config can take a pin from an I/O expander too. It returns `true` when the
+interrupt is attached, and `false` when the pin is null or comes from an expander, which cannot raise an interrupt
+and has to be polled:
+
+```cpp
+if (setup_wake_interrupt(this->drdy_pin_, this, gpio::INTERRUPT_RISING_EDGE)) {
+  this->drdy_use_isr_ = true;
+  this->stop_poller();
+}
+```
+
+When the pin is already set up, or the interrupt is attached later or attached again, call
+`attach_wake_interrupt()` with an `InternalGPIOPin *` that is not null:
+
+```cpp
+attach_wake_interrupt(this->gdo0_pin_, this, gpio::INTERRUPT_RISING_EDGE);
+```
+
+Every caller shares one interrupt handler, so the firmware holds one copy in IRAM instead of one per component.
+Write your own handler only when it must do more than wake the loop, such as record a timestamp; see
+[Waking from ISR](/architecture/components/advanced/#waking-from-isr). Both are available in ESPHome 2026.12.0 and
+later (esphome/esphome#23625).
+
 ## Providing pins from a GPIO expander
 
 A component for an I/O expander chip offers its pins to other components through a pin schema, so a user can write

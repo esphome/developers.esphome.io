@@ -74,6 +74,11 @@ from `to_code`:
 - `canopen.enable_sdo_client()`: the SDO client (`read_sdo()`, `write_sdo()`, ...). It fails if a hub has
   `sdo_client: false`.
 - `canopen.enable_nmt_master()`: the NMT master (`send_nmt()`).
+- `canopen.enable_sdo_block(block_size)`: SDO block transfer in the server, for large uploads and downloads such as
+  firmware images. `block_size` (1 to 127) is the number of segments per block the node announces for downloads; the
+  client sends a block back to back, so it must fit the CAN receive path. Block transfer and its block size are build
+  options of the stack, the same for every node of the firmware: a hub's `sdo_block_size` option wins, otherwise the
+  first call sets the size. Without block transfer the server uses expedited and segmented transfers only.
 - `canopen.request_pdos(hub_id, rpdos=0, tpdos=0, storage=False)`: the node's own PDOs (see [PDOs](#pdos)), PDO numbers
   0 to `rpdos` - 1 and 0 to `tpdos` - 1 on that hub (the largest request wins); the RPDO or TPDO code is only built when
   some hub reserves that kind. A component that uses them checks its hub with `require_node_id()`.
@@ -93,8 +98,8 @@ that need its OD; it returns the hub's config.
 
 `CANOPEN_NODE_SCHEMA`, `register_node()`, `final_validate_canopen_node` and `require_node_id()` are available in
 ESPHome 2026.12.0 and later (esphome/esphome#23440); `enable_sdo_client()` (esphome/esphome#23299),
-`enable_nmt_master()` (esphome/esphome#23327), `request_pdos()` and `request_od()` (esphome/esphome#23460) in the same
-release.
+`enable_nmt_master()` (esphome/esphome#23327), `request_pdos()` and `request_od()` (esphome/esphome#23460) and
+`enable_sdo_block()` (esphome/esphome#23502) in the same release.
 
 ## Setup order
 
@@ -288,7 +293,8 @@ The SDO server checks the entry's access attribute before calling it.
 - `OdStream` describes the access: `index()`, `sub()`, `offset()` (bytes already transferred), `size()` (the entry's
   length) and `data()` (the entry's storage, `nullptr` if it has none). `read_original()` and `write_original()` do
   the default access.
-- Large data comes in chunks. A handler that returns `OD_RESULT_PARTIAL` is called again for the next chunk and
+- Large data comes in chunks of up to 32 bytes in a segmented transfer, or up to about 900 bytes with block transfer
+  (`enable_sdo_block()`). A handler that returns `OD_RESULT_PARTIAL` is called again for the next chunk and
   advances `set_offset()` itself. For an entry without a fixed size (a domain), `size()` is 0 during a download until
   the last chunk; a read handler sets the size of the upload with `set_size()` on its first call (`offset() == 0`).
 - Any result other than `OD_RESULT_OK` or `OD_RESULT_PARTIAL` aborts the transfer with the matching SDO abort code.

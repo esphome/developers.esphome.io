@@ -670,9 +670,9 @@ For example, a sleepy Thread child can poll its parent after a write, so the pee
 whole `poll_period` later, and stop polling as soon as the ACK is in.
 
 - **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
-  Without them, or for a socket not made with `socket_loop_monitored()` or `accept_loop_monitored()`, it returns
-  `false`, so the caller stops at its own limit. The API sockets are monitored. The raw TCP sockets used on ESP8266
-  and RP2 always return `false`.
+  Without them, or for a socket that is not loop monitored (made with a `*_loop_monitored()` factory or
+  `open(..., true)`), it returns `false`, so the caller stops at its own limit. The API sockets are monitored. The raw
+  TCP sockets used on ESP8266 and RP2 always return `false`.
 - **True is not proof of delivery.** It is also `true` when nothing on the socket can still be acknowledged: a socket
   that is not TCP, a listening socket, or a connection that is gone.
 - **Always bound the wait.** A peer may never acknowledge.

@@ -5,7 +5,8 @@ title: "TCP UART"
 ## Reading in place
 
 `tcp_uart` keeps the bytes it received in its own buffer. A component that parses frames on top of it can read that
-buffer in place instead of copying it with `read_array()`. The header is `esphome/components/tcp_uart/tcp_uart.h`.
+buffer in place instead of copying it with `read_array()`. The calls are members of `tcp_uart::TcpUart` in
+`esphome/components/tcp_uart/tcp_uart.h`, not of `uart::UARTComponent`.
 
 - `unread()` returns a `std::span<const uint8_t>` over the bytes not read yet. It is valid until `consume()` or the
   next `loop()` of the `tcp_uart`.
@@ -19,7 +20,8 @@ With several connections (`max_connections` above 1), only one connection is rea
 turn, and `turn_timeout` is how long the turn waits for the rest of a request. Bytes that are not consumed keep the turn
 of their connection, also after `release_turn()`. `release_turn(rest)` reads the `rest` of a started request even while
 its first bytes are still unread. If the rest does not come within `turn_timeout`, the turn ends, its unread bytes are
-dropped and that connection closes, so the late rest is never read as the start of a new request.
+dropped and that connection closes, so the late rest is never read as the start of a new request. While the buffer
+is full, the timeout waits for `consume()` instead of the peer.
 
 ```cpp
 const std::span<const uint8_t> data = this->parent_->unread();

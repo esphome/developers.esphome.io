@@ -606,19 +606,17 @@ memory does not survive a power loss; the other platforms keep every preference 
 
 An OTA update of the partition table (`esphome upload --partition-table`) calls `esp_partition_unload_all()`, which
 frees every `esp_partition_t`. A component that keeps a pointer from `esp_partition_find_first()` must stop using it
-before that. Requires ESPHome 2027.1.0 or later ([PR #23947](https://github.com/esphome/esphome/pull/23947)).
+before that.
 
 Request one slot per callback in code generation, when `ota` is in the configuration:
 
 ```python
-from esphome.components.ota import DOMAIN as OTA_DOMAIN
+from esphome.components import ota
 from esphome.core import CORE
 
 async def to_code(config):
     ...
-    if OTA_DOMAIN in CORE.loaded_integrations:
-        from esphome.components import ota
-
+    if ota.DOMAIN in CORE.loaded_integrations:
         ota.request_partition_table_callback()
 ```
 
@@ -642,6 +640,8 @@ void MyStorage::setup() {
 The callback runs on the task that performs the update. Only the `esphome` OTA platform can update the partition
 table, and it runs the update on the main loop. The device restarts right after the update, and `setup()` then looks
 the partition up in the new table, so the callback only has to stop using the old pointer.
+
+`ota.request_partition_table_callback()` is available in ESPHome 2027.1.0 and later (esphome/esphome#23947).
 
 ## See Also
 

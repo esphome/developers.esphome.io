@@ -144,3 +144,39 @@ socket.consume_role_sockets("my_component", CONF_MAX_CONNECTIONS)
 
 The server schema must give that key a default, for example `cv.Optional(CONF_MAX_CONNECTIONS, default=1)`, because
 `consume_role_sockets` reads it without a fallback.
+
+## A Listen Socket as a Member
+
+A component that runs its own listener instead of `TcpListener` keeps the listen socket as a member, not in a
+`unique_ptr` from `socket_ip_loop_monitored()`. The member lives in the component's static storage, so setup takes
+no heap block that stays allocated until shutdown.
+
+A `socket::ListenSocket` starts closed. `open()` creates the socket in place and returns false, with `errno` set, when
+it fails. The last argument asks the main loop to watch a BSD or lwIP socket; the raw lwIP TCP stack ignores it,
+since it queues its own callbacks. The API server does this in `setup()`:
+
+```cpp
+socket::ListenSocket socket_;
+
+if (!this->socket_.open(socket::IP_DOMAIN, SOCK_STREAM, 0, true)) {
+  this->socket_failed_(LOG_STR("creation"));
+  return;
+}
+if (this->socket_.setblocking(false) != 0) {
+  this->socket_failed_(LOG_STR("nonblocking"));
+  return;
+}
+```
+
+The component owns the socket for its whole life. Call `close()` on a failure and from `on_shutdown()`; `open()`
+can open the same member again later. Check `is_open()` before `ready()` in `loop()`, because a closed socket can
+report ready on some platforms:
+
+```cpp
+if (this->socket_.is_open() && this->socket_.ready()) {
+  this->accept_new_connections_();
+}
+```
+
+`accept()` and `accept_loop_monitored()` still return each connection as a `unique_ptr`. `open()` works with BSD
+sockets, lwIP sockets and the raw lwIP TCP stack. It is available in ESPHome 2027.1.0 and later (esphome/esphome#24100).

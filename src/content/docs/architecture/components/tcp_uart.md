@@ -18,8 +18,9 @@ buffer in place instead of copying it with `read_array()`. The calls are members
 
 With several connections (`max_connections` above 1), only one connection is read at a time; it is said to have the
 turn, and `turn_timeout` is how long the turn waits for the rest of a request. Bytes that are not consumed keep the turn
-of their connection, also after `release_turn()`. `release_turn(rest)` reads the `rest` of a started request even while
-its first bytes are still unread. If the rest does not come within `turn_timeout`, the turn ends, its unread bytes are
+of their connection, also after `release_turn()`. `release_turn(rest)` ends the turn once the bytes already read are
+consumed; `rest` (default `0`) is the number of bytes still missing from a request that started in them, and the turn
+reads only those until they arrive. If the rest does not come within `turn_timeout`, the turn ends, its unread bytes are
 dropped and that connection closes, so the late rest is never read as the start of a new request. While the buffer
 is full, the timeout waits for `consume()` instead of the peer.
 

@@ -229,6 +229,27 @@ if (value.has_value())
 
 The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
 
+`StringRef` (`esphome/core/string_ref.h`) is a pointer and a length into text owned by someone else, such as an MQTT
+payload or an entity's state. It reads like `std::string_view`: `c_str()`, `data()`, `size()`, `empty()`, `front()`,
+`back()`, `[]` and `begin()`/`end()`, and it compares with `==` against a literal or another string. Read it without
+copying; build a `std::string` only when the text must outlive the call.
+
+A `StringRef` returned by an entity getter or by `App` points at a NUL-terminated string, so its `c_str()` can go
+straight to `%s`. One made from a pointer and a length, such as an MQTT payload or a trigger argument, may not be
+terminated, and an empty one in a generated API message holds a null pointer. When the source is not known, print with
+`%.*s` and `size()`, and check `empty()` first, before printing it or calling `front()` or `back()`:
+
+```cpp
+// payload is a StringRef from a trigger argument
+if (payload.empty())
+  return;
+ESP_LOGD(TAG, "Received %.*s", (int) payload.size(), payload.data());
+if (payload.back() == '\n')
+  this->handle_line_(payload);
+```
+
+`data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:
@@ -388,6 +409,34 @@ Choose containers carefully on embedded systems:
 
 Note: Avoiding heap allocation after `setup()` is always required regardless of component type. The prioritization above
 is about the effort spent on container optimization (e.g., migrating from `std::vector` to `StaticVector`).
+
+#### Single callback slots
+
+A component that hands one subscriber (a listener, a filter) a pointer to call back stores it in an
+`InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is
+two words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that
+answers `bool`. The subscriber registers a capture-less lambda that casts the instance back:
+
+```cpp
+// In the hub
+using AdvertisementFilter = InstanceCallback<bool(const RawAdvertisement &)>;
+AdvertisementFilter filter_{};  // {} is "no subscriber"
+
+if (this->filter_.is_set() && !this->filter_.invoke(adv))
+  return;
+
+// In the subscriber
+hub->set_filter({this, [](void *self, const RawAdvertisement &adv) {
+                   return static_cast<MyComponent *>(self)->accept_(adv);
+                 }});
+```
+
+A slot written `{}` is unset; check `is_set()` before `invoke()`. Always declare the member as `filter_{}`: the members
+have no default initialisers, so a member written without `{}` holds indeterminate pointers, and `is_set()` can return
+true. They are left out on purpose, so an array of slots (a `StaticVector` of listeners) is not zeroed in its
+constructor, which would cost flash for every slot. For registrations that take any callable, use `Callback` or
+`CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#23953).
 
 #### Constant data in flash on the ESP8266
 

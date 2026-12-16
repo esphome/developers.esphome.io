@@ -23,3 +23,25 @@ async def to_code(config):
     else:
         esp32.allow_insecure_tls()
 ```
+
+## Crypto outside TLS
+
+Builds with no TLS user compile TLS out of mbedTLS, and with it the crypto that only TLS needs. On ESP-IDF 6 that
+includes every elliptic curve except P-256. A component that uses this crypto on its own, without a TLS connection,
+asks for it:
+
+- `esp32.require_mbedtls_ecp()`: keep elliptic curve support (ECDH and ECDSA), for example to sign with a P-256 key.
+- `esp32.require_mbedtls_curve25519()`: keep the Curve25519 curve as well, for an X25519 key exchange. It calls
+  `require_mbedtls_ecp()` itself, so one call is enough. Zigbee's dynamic link keys use it.
+
+The other curves stay trimmed, and a value the user sets in `sdkconfig_options` still wins.
+
+```python
+from esphome.components import esp32
+
+
+async def to_code(config):
+    esp32.require_mbedtls_curve25519()
+```
+
+`require_mbedtls_curve25519()` is available in ESPHome 2026.12.0 and later (esphome/esphome#24094).

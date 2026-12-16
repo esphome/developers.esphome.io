@@ -118,6 +118,19 @@ platform-split accessor: it returns the historical `esp_ble_addr_type_t` on esp3
 elsewhere — compare it against the shared constants above, or use the fully portable
 `address_type_str()` (`"PUBLIC"`, `"RANDOM"`, `"RPA_PUBLIC"`, `"RPA_RANDOM"`).
 
+A component that holds an address as a `uint64_t` (from `address_uint64()` or its configuration) prints it
+with `ble_device_base::format_address_to()`, which writes the usual `AA:BB:CC:DD:EE:FF` text into a
+buffer of `MAC_ADDRESS_PRETTY_BUFFER_SIZE` and returns it, so a log line needs no hand-written unpacking:
+
+```cpp
+char addr_buf[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
+ESP_LOGCONFIG(TAG, "  Address: %s", ble_device_base::format_address_to(addr_buf, this->address_));
+```
+
+To get the six address bytes instead (for an SDK call or a nonce), use
+`ble_device_base::uint64_to_mac_msb_first(address, out)`. `format_address_to()` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#24269).
+
 A listener-only component includes `ble_device_base/ble_device.h`, as above. A consumer that
 calls hub methods (`BLEHub::get_capabilities()`, `request_scan_mode()`) includes
 `ble_device_base/ble_hub_impl.h`, which binds the `BLEHub` alias; `ble_hub.h` is the contract

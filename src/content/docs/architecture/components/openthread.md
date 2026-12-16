@@ -42,10 +42,14 @@ class MyComponent : public Component {
 ```
 
 The callback is called when the OpenThread component's `is_connected()` changes: `true` when the device becomes a
-child or takes a higher role, `false` when it is detached or Thread is disabled.
+child or takes a higher role, `false` when it is detached, Thread is disabled, or the OpenThread task fails.
+
+A `true` call does not mean the device has an address yet. The off-mesh routable prefix often arrives about 2 s after
+the role change, so `get_omr_address()` can still return an empty `std::optional` in the callback, and it is also
+empty while a failed OpenThread task cleans up. Check `has_value()` and look again later.
 
 Like the Ethernet and WiFi listeners, it is called on the main loop, so it may use any component or entity. The
 OpenThread task only records the change and wakes the OpenThread component's `loop()`, which calls the listeners. A
 drop and recovery that both happen before that `loop()` runs are not reported.
 
-The listener was added in esphome/esphome#24339.
+It is available in ESPHome 2027.1.0 and later (esphome/esphome#24339).

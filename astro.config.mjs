@@ -102,6 +102,7 @@ export default defineConfig({
                 "architecture/components/mdns",
                 "architecture/components/ota",
                 "architecture/components/ethernet",
+                "architecture/components/openthread",
                 "architecture/components/canopen",
                 "architecture/components/sendspin",
                 "architecture/components/runtime_image",

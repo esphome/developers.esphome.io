@@ -90,3 +90,32 @@ In Python, replace `ota.request_ota_state_listeners()` or `ota.request_ota_compo
 components: it still reserves a global slot and compiles in `add_state_listener()`, which now warns at compile time.
 
 The deprecation is in ESPHome 2027.1.0 and later (esphome/esphome#23792).
+
+## Uploads Without an MD5
+
+An OTA platform passes the image's MD5 to the backend with `set_update_md5()` when it has one, as the `esphome`
+platform does, and the backend refuses an image whose MD5 does not match. A platform whose uploads carry no MD5 (the
+`web_server` upload, or a field bus that has no way to send one) calls `ota.request_image_check_without_md5()` in its
+`to_code`:
+
+```python
+import esphome.codegen as cg
+from esphome.components import ota
+from esphome.const import CONF_ID
+from esphome.types import ConfigType
+
+
+async def to_code(config: ConfigType) -> None:
+    var = cg.new_Pvariable(config[CONF_ID])
+    await ota.ota_to_code(var, config)
+    await cg.register_component(var, config)
+    ota.request_image_check_without_md5()
+```
+
+On ESP8266 this compiles in a check of the image's structure (`USE_OTA_WITHOUT_MD5`): when no MD5 was set, the
+segment tables of the boot loader and the app must end exactly at the bytes received and match their checksums, so a
+truncated or damaged upload is refused instead of being installed. An update that has an MD5 is still checked by its
+MD5, and a build where no platform asks for the check leaves it out. Only the ESP8266 backend has this check; on
+other platforms the define changes nothing.
+
+`ota.request_image_check_without_md5()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24436).

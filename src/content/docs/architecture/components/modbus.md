@@ -14,7 +14,8 @@ takes the full config; `hub_roles()` and `server_addresses()` also take the UART
   record their address in `final_validate_modbus_device(..., role="server")`, so call it from `to_code`, after final
   validation.
 - `longest_client_wait_ms(full, skip_uart_ids)` returns `turnaround_time` plus `send_wait_time` of the slowest client
-  hub whose UART is not in `skip_uart_ids`, a set of UART ids as strings, or 0 without one.
+  hub whose UART is not in `skip_uart_ids`, or 0 if there is no such hub. `skip_uart_ids` is a set of UART ids as
+  strings.
 
 `full` is the whole configuration: `fv.full_config.get()` in final validation, `CORE.config` in `to_code`.
 

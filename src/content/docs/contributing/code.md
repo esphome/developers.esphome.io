@@ -410,12 +410,32 @@ Choose containers carefully on embedded systems:
 Note: Avoiding heap allocation after `setup()` is always required regardless of component type. The prioritization above
 is about the effort spent on container optimization (e.g., migrating from `std::vector` to `StaticVector`).
 
+#### Registering a method as a callback
+
+A subscriber registers one of its own methods with `bind_method<&MyComponent::method>(this)` from
+`esphome/core/helpers.h`, instead of a lambda that repeats the callback's argument types:
+
+```cpp
+// Before: the subscriber copies the hub's signature, and breaks if it changes
+parent->add_connect_state_callback(
+    [this](StringRef ssid, std::span<const uint8_t, 6> bssid) { this->on_connect_state_(ssid, bssid); });
+
+// After: only the handler's own signature matters
+parent->add_connect_state_callback(bind_method<&MyComponent::on_connect_state_>(this));
+```
+
+It is one pointer, so every `Callback` and callback manager stores it without the heap, and it compiles to the same code
+as the lambda. Arguments are forwarded, so a handler that takes a reference gets the caller's object. The handler may be
+`protected`, since `&MyComponent::on_connect_state_` is written inside the class. When the handler ignores the
+arguments, a generic lambda is shorter: `[this](auto &&...) { this->update(); }`. `bind_method` is available in
+ESPHome 2027.1.0 and later (esphome/esphome#24454).
+
 #### Single callback slots
 
 A component that hands one subscriber (a listener, a filter) a pointer to call back stores it in an
 `InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is
 two words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that
-answers `bool`. The subscriber registers a capture-less lambda that casts the instance back:
+answers `bool`. The subscriber fills it with `bind_method`:
 
 ```cpp
 // In the hub
@@ -426,9 +446,7 @@ if (this->filter_.is_set() && !this->filter_.invoke(adv))
   return;
 
 // In the subscriber
-hub->set_filter({this, [](void *self, const RawAdvertisement &adv) {
-                   return static_cast<MyComponent *>(self)->accept_(adv);
-                 }});
+hub->set_filter(bind_method<&MyComponent::accept_>(this));
 ```
 
 A slot written `{}` is unset; check `is_set()` before `invoke()`. Always declare the member as `filter_{}`: the members

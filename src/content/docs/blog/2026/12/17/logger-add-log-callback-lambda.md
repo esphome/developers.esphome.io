@@ -4,7 +4,7 @@ date: 2026-12-17
 authors: bdraco
 ---
 
-`logger::global_logger->add_log_callback()` now takes a `[this]` lambda, so a component that receives log lines no longer writes a `void *` thunk. The `(instance, fn)` form still works, is deprecated, and will be removed in **ESPHome 2027.7.0**.
+`logger::global_logger->add_log_callback()` now takes any callable, so a component that receives log lines registers `bind_method<&MyComponent::on_log>(this)` instead of writing a `void *` thunk. The `(instance, fn)` form still works, is deprecated, and will be removed in **ESPHome 2027.7.0**.
 
 This is not a breaking change today: existing external components keep compiling, with a deprecation warning.
 
@@ -26,22 +26,17 @@ logger::global_logger->add_log_callback(
     });
 
 // After
-logger::global_logger->add_log_callback(
-    [this](uint8_t level, const char *tag, const char *message, size_t message_len) {
-      this->on_log(level, tag, message, message_len);
-    });
+logger::global_logger->add_log_callback(bind_method<&MyComponent::on_log>(this));
 ```
 
-Keep the lambda's captures to `[this]` (or one pointer): a larger lambda is moved to the heap.
+`bind_method` (esphome/esphome#24454) does not repeat the callback's argument types. A `[this]` lambda works too; keep
+its captures to one pointer, or it is moved to the heap.
 
 ## Supporting Multiple ESPHome Versions
 
 ```cpp
 #if ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
-  logger::global_logger->add_log_callback(
-      [this](uint8_t level, const char *tag, const char *message, size_t message_len) {
-        this->on_log(level, tag, message, message_len);
-      });
+  logger::global_logger->add_log_callback(bind_method<&MyComponent::on_log>(this));
 #else
   logger::global_logger->add_log_callback(
       this, [](void *self, uint8_t level, const char *tag, const char *message, size_t message_len) {

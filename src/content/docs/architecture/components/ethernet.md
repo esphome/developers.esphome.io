@@ -46,13 +46,13 @@ A component can supply Ethernet's IPv4 configuration at boot. For example, a com
 network settings can restore them during setup and supply either a static address or DHCP.
 
 Choose either `ethernet.manual_ip` or one IP configuration provider. A provider requires IPv4.
-Ethernet includes the provider pointer only in builds that register one.
+Ethernet stores one `InstanceCallback` slot only in builds that register a provider.
 
 ### Register a provider from Python
 
-Declare the `ethernet` dependency and call `register_ip_config_provider()` from the provider's `to_code()`.
-The helper uses the configured Ethernet component by default. If your component exposes an Ethernet ID, pass it
-as the second argument.
+Declare the `ethernet` dependency and pass an `ethernet::IPConfigProvider` callback expression to
+`register_ip_config_provider()` in `to_code()`. The helper uses the configured Ethernet component by default.
+If your component exposes an Ethernet ID, pass it as the second argument.
 
 ```python
 import esphome.codegen as cg
@@ -65,9 +65,7 @@ from esphome.types import ConfigType
 DEPENDENCIES = ["ethernet"]
 
 boot_ip_provider_ns = cg.esphome_ns.namespace("boot_ip_provider")
-BootIPProvider = boot_ip_provider_ns.class_(
-    "BootIPProvider", cg.Component, ethernet.EthernetIPConfigProvider
-)
+BootIPProvider = boot_ip_provider_ns.class_("BootIPProvider", cg.Component)
 
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
@@ -82,26 +80,33 @@ CONFIG_SCHEMA = cv.All(
 
 async def to_code(config: ConfigType) -> None:
     var = await cg.new_component(config, config["use_static_ip"])
-    await ethernet.register_ip_config_provider(var)
+    await ethernet.register_ip_config_provider(var.get_ip_config_callback())
 ```
 
 ### Implement the provider in C++
 
-Implement `get_manual_ip()` and return `true` after filling in the static IPv4 settings. Return `false` to select DHCP.
-Use `0.0.0.0` for an unspecified DNS server.
+Bind the callback to your component instance. Return `true` after filling in the static IPv4 settings or
+`false` to select DHCP. Use `0.0.0.0` for an unspecified DNS server.
 
 ```cpp
 #include "esphome/components/ethernet/ethernet_component.h"
 
 namespace esphome::boot_ip_provider {
 
-class BootIPProvider final : public Component, public ethernet::EthernetIPConfigProvider {
+class BootIPProvider final : public Component {
  public:
   explicit BootIPProvider(bool use_static_ip) : use_static_ip_(use_static_ip) {}
 
   float get_setup_priority() const override { return setup_priority::ETHERNET + 1.0f; }
 
-  bool get_manual_ip(ethernet::ManualIP &ip) const override {
+  ethernet::IPConfigProvider get_ip_config_callback() {
+    return {this, [](void *instance, ethernet::ManualIP &ip) {
+              return static_cast<BootIPProvider *>(instance)->get_manual_ip_(ip);
+            }};
+  }
+
+ protected:
+  bool get_manual_ip_(ethernet::ManualIP &ip) const {
     if (!this->use_static_ip_)
       return false;
 
@@ -115,7 +120,6 @@ class BootIPProvider final : public Component, public ethernet::EthernetIPConfig
     return true;
   }
 
- protected:
   bool use_static_ip_;
 };
 
@@ -123,9 +127,9 @@ class BootIPProvider final : public Component, public ethernet::EthernetIPConfig
 ```
 
 For settings loaded from storage, restore them in `setup()` at a priority higher than `setup_priority::ETHERNET`.
-Keep `get_manual_ip()` non-blocking and allocation-free by reading from the restored state.
+Keep the callback non-blocking and allocation-free by reading from the restored state.
 
-The provider must outlive Ethernet. Ethernet can query it more than once, including on reconnect, so keep the
+The bound instance must outlive Ethernet. Ethernet can query it more than once, including on reconnect, so keep the
 effective settings fixed until reboot. To apply a change, save the new settings and reboot. If Safe Mode skips
 the provider registration, Ethernet uses DHCP.
 

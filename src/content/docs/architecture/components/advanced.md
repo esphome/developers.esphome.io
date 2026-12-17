@@ -411,7 +411,7 @@ def _final_validate(config: ConfigType) -> ConfigType:
         # One stalled call blocks the loop for up to 17 s. It can start up to a feed
         # interval (a fifth of the watchdog) plus one loop sleep (up to two fifths)
         # after the last feed, so the watchdog must be at least 17 s * 5 / 2
-        esp32.raise_task_wdt_timeout_ms(-(-17000 * 5 // 2))
+        esp32.raise_task_wdt_timeout_ms(17000 * 5 // 2)
     return config
 
 

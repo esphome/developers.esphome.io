@@ -19,7 +19,7 @@ DEPENDENCIES = ["openthread"]
 
 async def to_code(config):
     var = await cg.new_component(config)
-    openthread.request_connect_state_listener()
+    openthread.request_openthread_connect_state_listener()
 ```
 
 ## C++

@@ -402,16 +402,24 @@ For that case, raise the watchdog the firmware is built with from the component'
 
 ```python
 from esphome.components import esp32
+from esphome.core import CORE
+from esphome.types import ConfigType
+
 
 def _final_validate(config: ConfigType) -> ConfigType:
     if CORE.is_esp32:
-        # One stalled call blocks the loop for up to 17 s; the loop feeds the
-        # watchdog every fifth of its timeout, so it must be at least 21.25 s
-        esp32.raise_task_wdt_timeout_ms(17000 * 5 // 4)
+        # One stalled call blocks the loop for up to 17 s, and the loop can sleep for
+        # two fifths of the watchdog before it feeds, so it must be at least 28.3 s
+        esp32.raise_task_wdt_timeout_ms(-(-17000 * 5 // 3))
     return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
 ```
 
 `raise_task_wdt_timeout_ms()` rounds up to whole seconds and caps at 60 s. It leaves the watchdog alone when it is off (`watchdog_timeout: 0s`), already long enough, or set through `CONFIG_ESP_TASK_WDT_TIMEOUT_S` in `sdkconfig_options`; read `esp32.effective_task_wdt_timeout_ms()` afterwards and warn if it is still too short. Every hang then takes that long to detect on the whole device, so keep the raise to what the worst case needs.
+
+It is available in ESPHome 2027.1.0 and later (esphome/esphome#24466).
 
 ## Waking the Main Loop from Background Threads
 

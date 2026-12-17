@@ -4,7 +4,7 @@ date: 2026-12-17
 authors: bdraco
 ---
 
-Components that follow Wi-Fi state now register a `[this]` lambda with `add_ip_state_callback()`, `add_scan_results_callback()`, `add_connect_state_callback()` or `add_power_save_callback()` on `wifi::global_wifi_component`. The `WiFiIPStateListener`, `WiFiScanResultsListener`, `WiFiConnectStateListener` and `WiFiPowerSaveListener` interfaces and their `add_*_listener()` methods still work, warn at compile time in **ESPHome 2027.1.0**, and will be removed in **ESPHome 2027.7.0**.
+Components that follow Wi-Fi state now register a method with `bind_method<&MyComponent::handler>(this)` (esphome/esphome#24454) through `add_ip_state_callback()`, `add_scan_results_callback()`, `add_connect_state_callback()` or `add_power_save_callback()` on `wifi::global_wifi_component`. The `WiFiIPStateListener`, `WiFiScanResultsListener`, `WiFiConnectStateListener` and `WiFiPowerSaveListener` interfaces and their `add_*_listener()` methods still work, warn at compile time in **ESPHome 2027.1.0**, and will be removed in **ESPHome 2027.7.0**.
 
 <!-- excerpt -->
 
@@ -30,8 +30,7 @@ class MyComponent : public Component, public wifi::WiFiConnectStateListener {
 class MyComponent : public Component {
  public:
   void setup() override {
-    wifi::global_wifi_component->add_connect_state_callback(
-        [this](StringRef ssid, std::span<const uint8_t, 6> bssid) { this->on_connect_(ssid, bssid); });
+    wifi::global_wifi_component->add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this));
   }
 
  protected:
@@ -39,19 +38,18 @@ class MyComponent : public Component {
 };
 ```
 
-| Deprecated | Use |
-|---|---|
-| `add_ip_state_listener(WiFiIPStateListener *)` | `add_ip_state_callback([this](const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2) { ... })` |
-| `add_scan_results_listener(WiFiScanResultsListener *)` | `add_scan_results_callback([this](const wifi_scan_vector_t<WiFiScanResult> &results) { ... })` |
-| `add_connect_state_listener(WiFiConnectStateListener *)` | `add_connect_state_callback([this](StringRef ssid, std::span<const uint8_t, 6> bssid) { ... })` |
-| `add_power_save_listener(WiFiPowerSaveListener *)` | `add_power_save_callback([this](WiFiPowerSaveMode mode) { ... })` |
+| Deprecated | Use | Handler arguments |
+|---|---|---|
+| `add_ip_state_listener(WiFiIPStateListener *)` | `add_ip_state_callback(bind_method<&MyComponent::on_ip_>(this))` | `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2` |
+| `add_scan_results_listener(WiFiScanResultsListener *)` | `add_scan_results_callback(bind_method<&MyComponent::on_scan_>(this))` | `const wifi_scan_vector_t<WiFiScanResult> &results` |
+| `add_connect_state_listener(WiFiConnectStateListener *)` | `add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this))` | `StringRef ssid, std::span<const uint8_t, 6> bssid` |
+| `add_power_save_listener(WiFiPowerSaveListener *)` | `add_power_save_callback(bind_method<&MyComponent::on_power_save_>(this))` | `WiFiPowerSaveMode mode` |
 
 ## Supporting Multiple ESPHome Versions
 
 ```cpp
 #if ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
-  wifi::global_wifi_component->add_connect_state_callback(
-      [this](StringRef ssid, std::span<const uint8_t, 6> bssid) { this->on_connect_(ssid, bssid); });
+  wifi::global_wifi_component->add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this));
 #else
   wifi::global_wifi_component->add_connect_state_listener(this);  // class still inherits the listener here
 #endif

@@ -16,7 +16,7 @@ A listener interface adds a vtable to every subscriber. The callbacks are stored
 
 ## Migration Guide
 
-Keep calling `wifi.request_wifi_*_listener()` from `to_code`; it reserves the slot and compiles the list in.
+Request the slot from `to_code` with `wifi.request_ip_state_listener()`, `request_scan_results_listener()`, `request_connect_state_listener()` or `request_power_save_listener()` ([PR #24458](https://github.com/esphome/esphome/pull/24458)). The older `wifi.request_wifi_*_listener()` names still work as aliases that log a warning, and are removed in 2027.7.0.
 
 ```cpp
 // Before (deprecated, removed in 2027.7.0)
@@ -57,8 +57,8 @@ class MyComponent : public Component {
 
 ## Timeline
 
-- **ESPHome 2027.1.0:** `add_*_callback()` added; the listener interfaces and `add_*_listener()` deprecated
-- **ESPHome 2027.7.0:** the listener interfaces and `add_*_listener()` removed
+- **ESPHome 2027.1.0:** `add_*_callback()` and the short `request_*_listener()` names added; the listener interfaces, `add_*_listener()` and `request_wifi_*_listener()` deprecated
+- **ESPHome 2027.7.0:** the listener interfaces, `add_*_listener()` and `request_wifi_*_listener()` removed
 
 ## Finding Code That Needs Updates
 

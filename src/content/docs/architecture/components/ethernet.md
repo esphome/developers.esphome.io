@@ -40,6 +40,97 @@ class MyComponent : public Component, public ethernet::EthernetConnectStateListe
 with an address, `false` when it is lost or, on ESP32, `ethernet.disable` stops it. On RP2040 `ethernet.disable` has no
 effect, so it sends no callback.
 
+## Boot-time IPv4 configuration
+
+A component can supply Ethernet's IPv4 configuration at boot. For example, a component that saves an installer's
+network settings can restore them during setup and supply either a static address or DHCP.
+
+Choose either `ethernet.manual_ip` or one IP configuration provider. A provider requires IPv4.
+Ethernet includes the provider pointer only in builds that register one.
+
+### Register a provider from Python
+
+Declare the `ethernet` dependency and call `register_ip_config_provider()` from the provider's `to_code()`.
+The helper uses the configured Ethernet component by default. If your component exposes an Ethernet ID, pass it
+as the second argument.
+
+```python
+import esphome.codegen as cg
+from esphome.components import ethernet
+from esphome.components.network import require_ipv4
+import esphome.config_validation as cv
+from esphome.const import CONF_ID
+from esphome.types import ConfigType
+
+DEPENDENCIES = ["ethernet"]
+
+boot_ip_provider_ns = cg.esphome_ns.namespace("boot_ip_provider")
+BootIPProvider = boot_ip_provider_ns.class_(
+    "BootIPProvider", cg.Component, ethernet.EthernetIPConfigProvider
+)
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(BootIPProvider),
+            cv.Optional("use_static_ip", default=False): cv.boolean,
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+    require_ipv4("boot_ip_provider"),
+)
+
+
+async def to_code(config: ConfigType) -> None:
+    var = await cg.new_component(config, config["use_static_ip"])
+    await ethernet.register_ip_config_provider(var)
+```
+
+### Implement the provider in C++
+
+Implement `get_manual_ip()` and return `true` after filling in the static IPv4 settings. Return `false` to select DHCP.
+Use `0.0.0.0` for an unspecified DNS server.
+
+```cpp
+#include "esphome/components/ethernet/ethernet_component.h"
+
+namespace esphome::boot_ip_provider {
+
+class BootIPProvider final : public Component, public ethernet::EthernetIPConfigProvider {
+ public:
+  explicit BootIPProvider(bool use_static_ip) : use_static_ip_(use_static_ip) {}
+
+  float get_setup_priority() const override { return setup_priority::ETHERNET + 1.0f; }
+
+  bool get_manual_ip(ethernet::ManualIP &ip) const override {
+    if (!this->use_static_ip_)
+      return false;
+
+    ip = {
+        .static_ip = network::IPAddress(192, 0, 2, 10),
+        .gateway = network::IPAddress(192, 0, 2, 1),
+        .subnet = network::IPAddress(255, 255, 255, 0),
+        .dns1 = network::IPAddress(0, 0, 0, 0),
+        .dns2 = network::IPAddress(0, 0, 0, 0),
+    };
+    return true;
+  }
+
+ protected:
+  bool use_static_ip_;
+};
+
+}  // namespace esphome::boot_ip_provider
+```
+
+For settings loaded from storage, restore them in `setup()` at a priority higher than `setup_priority::ETHERNET`.
+Keep `get_manual_ip()` non-blocking and allocation-free by reading from the restored state.
+
+The provider must outlive Ethernet. Ethernet can query it more than once, including on reconnect, so keep the
+effective settings fixed until reboot. To apply a change, save the new settings and reboot. If Safe Mode skips
+the provider registration, Ethernet uses DHCP.
+
+This API is introduced in [esphome/esphome#24499](https://github.com/esphome/esphome/pull/24499).
+
 ## Driver Lifecycle (ESP32)
 
 `ethernet::EthernetComponent` provides `enable()`, `disable()`, `is_enabled()`, `is_disabled()` and

@@ -47,14 +47,14 @@ In Python, replace the helpers that registered the listener for you:
 
 ```python
 # Ethernet connect state: was `await ethernet.register_connect_state_listener(var)`
-ethernet.request_ethernet_connect_state_listener()  # then add_connect_state_callback() in setup()
+ethernet.request_connect_state_listener()  # then add_connect_state_callback() in setup()
 
 # Active interface: was `if await network.register_active_interface_listener(var): ...`
 if (net := await network.request_active_interface_listener()) is not None:
     cg.add(var.follow_network(net))  # your method that calls add_active_interface_callback()
 ```
 
-`request_ethernet_ip_state_listener()` is unchanged.
+`ethernet.request_ethernet_ip_state_listener()` is now `ethernet.request_ip_state_listener()` ([PR #24458](https://github.com/esphome/esphome/pull/24458)); the old name still works as an alias that logs a warning until 2027.7.0.
 
 ## Timeline
 

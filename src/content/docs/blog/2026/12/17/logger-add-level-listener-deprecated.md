@@ -4,7 +4,7 @@ date: 2026-12-17
 authors: bdraco
 ---
 
-Components that follow log level changes now register a `[this]` lambda with `logger::global_logger->add_level_callback()` instead of inheriting `logger::LoggerLevelListener`. `add_level_listener()` still works, warns at compile time in **ESPHome 2027.1.0**, and will be removed with `LoggerLevelListener` in **ESPHome 2027.7.0**.
+Components that follow log level changes now register a method with `logger::global_logger->add_level_callback(bind_method<&MyComponent::on_level_>(this))` instead of inheriting `logger::LoggerLevelListener`. `add_level_listener()` still works, warns at compile time in **ESPHome 2027.1.0**, and will be removed with `LoggerLevelListener` in **ESPHome 2027.7.0**.
 
 <!-- excerpt -->
 
@@ -28,7 +28,7 @@ class MyComponent : public Component, public logger::LoggerLevelListener {
 class MyComponent : public Component {
  public:
   void setup() override {
-    logger::global_logger->add_level_callback([this](uint8_t level) { this->on_log_level_change_(level); });
+    logger::global_logger->add_level_callback(bind_method<&MyComponent::on_log_level_change_>(this));
   }
 
  protected:
@@ -49,7 +49,7 @@ class MyComponent : public Component
  public:
   void setup() override {
 #if ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
-    logger::global_logger->add_level_callback([this](uint8_t level) { this->on_log_level_change(level); });
+    logger::global_logger->add_level_callback(bind_method<&MyComponent::on_log_level_change>(this));
 #else
     logger::global_logger->add_level_listener(this);
 #endif

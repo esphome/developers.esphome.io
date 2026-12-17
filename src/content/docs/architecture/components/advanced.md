@@ -394,6 +394,25 @@ Never use it to paper over a problem that can be solved. A slow driver call, a l
 > - Use the scope from the main loop task only.
 > - The watchdog is not fed inside the scope, so the work must finish within the watchdog timeout, or be paired with a `watchdog::WatchdogManager` (from `esphome/components/watchdog/watchdog.h`) that raises the timeout for the same stretch. Add `"watchdog"` to the component's `AUTO_LOAD` to use it; it compiles on every platform but only changes the timeout on ESP32 and RP2040.
 
+### Raising the ESP32 task watchdog at build time
+
+A `WatchdogManager` scope suits a rare long step: an OTA flash erase, a radio bring-up. It does not suit a call made often that may block on a stalled network, such as a synchronous publish: every scope restarts the watchdog countdown, so a loop stuck in a callback that keeps making the call would never reset.
+
+For that case, raise the watchdog the firmware is built with from the component's final validation instead:
+
+```python
+from esphome.components import esp32
+
+def _final_validate(config: ConfigType) -> ConfigType:
+    if CORE.is_esp32:
+        # One stalled call blocks the loop for up to 17 s; the loop feeds the
+        # watchdog every fifth of its timeout, so it must be at least 21.25 s
+        esp32.raise_task_wdt_timeout_ms(17000 * 5 // 4)
+    return config
+```
+
+`raise_task_wdt_timeout_ms()` rounds up to whole seconds and caps at 60 s. It leaves the watchdog alone when it is off (`watchdog_timeout: 0s`), already long enough, or set through `CONFIG_ESP_TASK_WDT_TIMEOUT_S` in `sdkconfig_options`; read `esp32.effective_task_wdt_timeout_ms()` afterwards and warn if it is still too short. Every hang then takes that long to detect on the whole device, so keep the raise to what the worst case needs.
+
 ## Waking the Main Loop from Background Threads
 
 For components that receive events in background threads/FreeRTOS tasks (BLE callbacks, network events, platform callbacks, etc.) and need low-latency processing, use `App.wake_loop_threadsafe()` to immediately wake the main loop instead of waiting 0-16ms for the next loop timeout.

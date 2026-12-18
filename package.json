@@ -29,7 +29,7 @@
     "eslint": "^10.6.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-astro": "^2.1.1",
-    "globals": "^17.7.0",
+    "globals": "^17.15.0",
     "markdownlint-cli": "^0.49.0",
     "prettier": "^3.9.4",
     "prettier-plugin-astro": "^0.14.1",

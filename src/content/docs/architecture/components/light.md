@@ -54,12 +54,16 @@ from esphome.components.light import LightType
 CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB)
 ```
 
-`LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and picks which of
-the underlying schemas (`BINARY_LIGHT_SCHEMA`, `BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `RGB_LIGHT_SCHEMA` or
-`ADDRESSABLE_LIGHT_SCHEMA`) your platform extends, which in turn determines which options are available (for example
-`gamma_correct` and `default_transition_length` only apply from `BRIGHTNESS_ONLY` upwards, and `color_correct` /
-`power_supply` only apply to `ADDRESSABLE`) and which class of effects (`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`,
-`RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
+`LightType` is an enum with four members - `BINARY`, `BRIGHTNESS_ONLY`, `RGB` and `ADDRESSABLE` - and decides which
+options are available (for example `gamma_correct` and `default_transition_length` only apply from `BRIGHTNESS_ONLY`
+upwards, and `color_correct` / `power_supply` only apply to `ADDRESSABLE`) and which class of effects
+(`BINARY_EFFECTS`, `MONOCHROMATIC_EFFECTS`, `RGB_EFFECTS`, `ADDRESSABLE_EFFECTS`) are valid under `effects:`.
+
+The type also tells code generation what the light can do, which the C++ compiler cannot see through the virtual
+`get_traits()`. Pick the type that covers every color mode `get_traits()` can report: `BINARY` only for an output that
+reports nothing but `ColorMode::ON_OFF`. When every light in a build is `BINARY`, the color mode and transition code of
+`LightCall` is left out of the firmware (ESPHome 2027.1.0 and later, esphome/esphome#24020), so a `BINARY` output that
+reports brightness would lose dimming.
 
 Unlike `sensor.sensor_schema()` or `switch.switch_schema()`, the generated ID is declared under `CONF_OUTPUT_ID`, not
 `CONF_ID` - the `id:` the user sets on a light refers to the `LightState`, whose ID is already declared by the base
@@ -75,15 +79,18 @@ CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.RGB).extend(
 )
 ```
 
-If you don't need `light_schema()`'s convenience defaults (`entity_category`, `icon`, `default_restore_mode`), you can
-instead extend the underlying schema constant directly and declare the output ID yourself, as several in-tree
-components do:
+`light.light_schema()` is the only supported form. The schema constants (`light.LIGHT_SCHEMA`,
+`light.BINARY_LIGHT_SCHEMA`, `light.BRIGHTNESS_ONLY_LIGHT_SCHEMA`, `light.RGB_LIGHT_SCHEMA` and
+`light.ADDRESSABLE_LIGHT_SCHEMA`) are deprecated in ESPHome 2027.1.0, log a warning, and will be removed in 2027.7.0.
+See [Light Schema Constants Deprecated](/blog/2026/12/08/light-schema-constants-deprecated/).
+
+The typed schemas accept `effects:`. If every write of your light is a command to another device, so that each effect
+step would be one, reject the key as the `homeassistant` light does:
 
 ```python
-CONFIG_SCHEMA = light.RGB_LIGHT_SCHEMA.extend(
+CONFIG_SCHEMA = light.light_schema(MyLightOutput, type_=LightType.BINARY).extend(
     {
-        cv.GenerateID(CONF_OUTPUT_ID): cv.declare_id(MyLightOutput),
-        ...
+        cv.Optional(CONF_EFFECTS): cv.invalid("This light does not support effects"),
     }
 )
 ```
@@ -96,8 +103,7 @@ registers the `LightState` that wraps it:
 ```python
 async def to_code(config):
     var = await light.new_light(config)
-    red = await cg.get_variable(config[CONF_RED])
-    cg.add(var.set_red(red))
+    await cg.add_variable(var.set_red, config[CONF_RED])
     ...
 ```
 
@@ -208,6 +214,96 @@ Two further optional overrides exist for advanced cases:
   own without a following `write_state()` - useful for cheap bookkeeping that should track every change, separate from
   the (potentially more expensive) actual hardware write.
 
+### Addressable LED strips
+
+A strip driver derives from `light::AddressableLight`.  It typically describes the order of the strip's RGB(W)
+channels with a `light::ChannelColors` from `esphome/components/light/channel_colors.h` which is set from the
+`channel_colors` option and stored as a member of the driver's color accessor.
+
+The channel colors object provides a helper for implementing the `get_traits()` method.  `traits()` returns a
+`LightTraits` that supports `ColorMode::RGB`, or `ColorMode::RGB_WHITE` and `ColorMode::WHITE` when the order has a
+white channel.
+
+```cpp
+light::LightTraits get_traits() override { return this->internal_accessor_.channel_colors.traits(); }
+```
+
+When an `AddressableLight` component is constructed, its `accessor_` field initially points to the singleton
+`NullColorAccessor` that simply returns zero on every access until the component sets up the real accessor.
+Thus the component is shielded from potential issues if the user attempts to get/set LEDs before the component has
+been setup or in case setup failed and the buffers were not allocated.
+
+Once the `AddressableLight` component is ready to provide access to its LED data, it reassigns `accessor_` to point
+to the appropriate accessor instance which can be one of the following types:
+
+- `BufferColorAccessor` is the base class for accessors that operate on a linear buffer whose layout is defined
+  by a `ChannelColors` object.
+- `CorrectedBufferColorAccessor` applies color correction and uncorrection during each access to the color data.
+  This is the most commonly used implementation as of the time of this writing.
+- `RawBufferColorAccessor` gets/sets raw color data without color correction and uncorrection.  It is useful for
+  addressable light components that perform color correction elsewhere in the pipeline and for unit tests.
+- Some other subclass of `ESPColorAccessor` that implements another strategy.  For example, `PartitionLightOutput`
+  has a color accessor that resolves the provided index to an LED within a segment of some other addressable
+  light component.
+
+Refer to [this blog post](/blog/2026/11/18/addressable-light-now-backed-by-a-color-accessor/) for
+more information about color accessors.
+
+A driver that keeps its colors in a buffer can derive from `light::BufferedAddressableLight` instead. It holds the LED
+count in `num_leds_` and a `CorrectedBufferColorAccessor` in `internal_accessor_`, and provides `size()`,
+`get_traits()` (from the channel colors) and `clear_effect_data()`, so the driver does not write them again.
+
+The LED count and channel order never change, so the driver hands them to the protected `(ChannelColors, num_leds)`
+constructor. Code generation passes the LED count, and the channel order when the driver lets the user choose it
+(`esp32_rmt_led_strip`, `rp2040_pio_led_strip`); a driver with a fixed order, like `spi_led_strip`, writes its
+`ChannelColors` in the constructor itself. A driver that sets `num_leds_` itself before
+`setup()`, like `fastled`, uses the protected default constructor instead (RGB order `{0, 1, 2}`).
+
+The driver points the accessor at its buffer, then sets `accessor_` once the buffer is ready. `get_buffer_size_()`
+returns the size of the color data without the effect data. From `spi_led_strip` (esphome/esphome#23912):
+
+```cpp
+class SpiLedStrip final : public light::BufferedAddressableLight, public spi::SPIDevice<...> {
+  ...
+};
+
+SpiLedStrip::SpiLedStrip(uint16_t num_leds)
+    : BufferedAddressableLight({2, 1, 0, light::ChannelColors::RESERVED_WHITE}, num_leds) {}
+
+void SpiLedStrip::set_buffer(uint8_t *buffer) {
+  if (buffer == nullptr)
+    return;
+  this->internal_accessor_.color_data = buffer + COLOR_DATA_OFFSET;
+  this->internal_accessor_.effect_data = buffer + frame_size(this->num_leds_);
+}
+
+void SpiLedStrip::setup() {
+  if (!this->setup_check(this->internal_accessor_.color_data != nullptr, LOG_STR(ESP_LOG_MSG_ALLOC_FAIL)))
+    return;
+  ...
+  this->accessor_ = &this->internal_accessor_;
+}
+```
+
+`BufferedAddressableLight` is available in ESPHome 2027.1.0 and later (esphome/esphome#23910).
+
+A driver with a maximum refresh rate calls `throttle_show_()`, a protected helper on `AddressableLight`, at the start of
+`write_state()`. It returns true, with the frame queued for the next loop, until the interval has passed. An interval
+of 0 never holds a frame back, and the check stays correct when `micros()` wraps:
+
+```cpp
+// max_refresh_rate_ is a uint32_t in µs, 0 for no limit
+void MyStripLightOutput::write_state(light::LightState *state) {
+  uint32_t now = micros();
+  if (this->throttle_show_(now, this->last_refresh_, this->max_refresh_rate_))
+    return;
+  this->last_refresh_ = now;
+  ...
+}
+```
+
+These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#21445).
+
 ### Useful members
 
 - `ColorMode` / `ColorCapability`: the color-mode and capability enums described above.
@@ -216,6 +312,40 @@ Two further optional overrides exist for advanced cases:
 - `create_default_transition()`: override to provide a custom `LightTransformer` for transitions; the default uses a
   smooth (gamma-aware) transition.
 - `state->get_effect_name()`: the name of the currently active effect, or `"None"`.
+
+### Mirroring a light that lives elsewhere
+
+Some outputs do not drive hardware but stand in for a light that is controlled somewhere else, for example the
+`homeassistant` light platform, which follows a Home Assistant light entity and sends every local change back as an
+action. Such an output learns the light's state from outside, and that state must not go through a `LightCall`: a
+call validates against the traits, may start a transition, and ends in a `write_state()` the output would then send
+back to where the state came from.
+
+`LightState::set_external_state()` takes the reported values over directly:
+
+```cpp
+LightColorValues values = this->state_->remote_values;  // attributes not reported keep what the light has
+values.set_state(true);
+values.set_brightness(reported_brightness / 255.0f);
+if (!this->state_->set_external_state(values)) {
+  // A local change still waits to be written, or a transition or flash runs: that change is
+  // newer than the report, and a fresh report follows once it has reached the other side
+  return;
+}
+```
+
+The values become the light's current and target values at once and are published to the API and the other
+listeners, including the `on_turn_on` and `on_turn_off` triggers; nothing is written to the output and nothing is
+saved. Nothing is published when the values did not change, unless an effect was running: that is published so
+clients drop the effect name.
+
+The call returns `false` and changes nothing while a local change still waits for the next `write_state()` or while a
+transition or flash runs. The output decides what to do then: drop the report when the other side will report again
+after the local change reaches it, or try again from its next `write_state()`. A running effect does not end by itself,
+so the call stops it and takes the report over.
+
+Since reported state never reaches `write_state()`, every write the output sees is a local change, except the very
+first one, which carries the initial state the light core sets up at boot.
 
 ## Exposing multiple lights from one component
 

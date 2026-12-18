@@ -6,6 +6,11 @@ title: "Contributing to ESPHome"
 
 This is a guide to contributing to the ESPHome codebase.
 
+## Use of AI for contributions
+
+The [Open Home Foundation AI policy](https://contributors.home-assistant.io/start/ai-policy/)
+applies to ESPHome. Please read this before contributing.
+
 ## Codebase standards
 
 ESPHome's maintainers work hard to maintain a high standard for its code. We try our best to adhere to the standards
@@ -153,7 +158,8 @@ total free heap is still large. We have seen field crashes caused by this.
 
 **Heap allocation after `setup()` should be avoided unless absolutely unavoidable.** Every allocation/deallocation cycle
 contributes to fragmentation. ESPHome treats runtime heap allocation as a long-term reliability bug, not a performance
-issue.
+issue. A buffer whose size comes from the configuration is a static array instead; see
+[Static buffers](/architecture/overview/#static-buffers).
 
 #### Avoiding hidden heap allocations
 
@@ -199,6 +205,51 @@ char mac[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
 ESP_LOGD(TAG, "MAC: %s", format_mac_addr_upper(mac_bytes, mac));
 ```
 
+For an unsigned integer, most significant byte first, without `snprintf`:
+
+```cpp
+uint32_t serial = 0x1A2B3C4D;
+char hex[format_hex_size(sizeof(serial))];
+format_hex_to(hex, serial);         // "1a2b3c4d"
+format_hex_pretty_to(hex, serial);  // "1A2B3C4D", no separators
+```
+
+For parsing a number from text, `parse_number<T>()` (in `esphome/core/helpers.h`) takes an integer type or `float`
+and returns an `optional<T>`, which is empty when the whole string is not a valid number in range. It accepts a
+`StringRef` directly, such as an MQTT payload or a trigger's `StringRef` argument, so there is no need to call
+`.c_str()` or convert to `std::string` first. Text up to 31 characters is parsed from a stack buffer without building a
+`std::string`; longer text falls back to a temporary `std::string`:
+
+```cpp
+// payload is a StringRef
+auto value = parse_number<float>(payload);
+if (value.has_value())
+  this->publish_state(*value);
+```
+
+The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
+
+`StringRef` (`esphome/core/string_ref.h`) is a pointer and a length into text owned by someone else, such as an MQTT
+payload or an entity's state. It reads like `std::string_view`: `c_str()`, `data()`, `size()`, `empty()`, `front()`,
+`back()`, `[]` and `begin()`/`end()`, and it compares with `==` against a literal or another string. Read it without
+copying; build a `std::string` only when the text must outlive the call.
+
+A `StringRef` returned by an entity getter or by `App` points at a NUL-terminated string, so its `c_str()` can go
+straight to `%s`. One made from a pointer and a length, such as an MQTT payload or a trigger argument, may not be
+terminated, and an empty one in a generated API message holds a null pointer. When the source is not known, print with
+`%.*s` and `size()`, and check `empty()` first, before printing it or calling `front()` or `back()`:
+
+```cpp
+// payload is a StringRef from a trigger argument
+if (payload.empty())
+  return;
+ESP_LOGD(TAG, "Received %.*s", (int) payload.size(), payload.data());
+if (payload.back() == '\n')
+  this->handle_line_(payload);
+```
+
+`data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:
@@ -227,6 +278,55 @@ Choose containers carefully on embedded systems:
     StaticVector<ServiceRecord, MAX_SERVICES> services;
     services.push_back(record1);
     ```
+
+    A hub's list of child entities, listeners or triggers is the most common case: every `register_*()` call
+    comes from code generation, so the count is known at build time. Declare the list with `SLOT_LIST` from
+    `esphome/core/helpers.h`, and create its registration helper with `cg.slot_list()`, passing the hub
+    component's `DOMAIN`. Each call of the helper reserves one slot for that hub and returns the register call;
+    once every `to_code` has run, the define holds the largest count any one hub needs, so every instance of a
+    `MULTI_CONF` hub fits. Whenever that domain is in the build the define exists, as 0 when nothing
+    registered, so neither the list nor the code that walks it needs an `#ifdef`: a list of 0 takes no space,
+    loops over it compile to nothing, and registering into a list of 0 fails to compile. Registrations past the
+    count are dropped, so every registration must go through the helper.
+
+    ```python
+    # my_hub/__init__.py
+    register_channel = cg.slot_list("MY_HUB_CHANNEL_COUNT", "register_channel", DOMAIN)
+
+
+    # my_hub/binary_sensor.py
+    async def to_code(config: ConfigType) -> None:
+        var = await binary_sensor.new_binary_sensor(config)
+        hub = await cg.get_variable(config[CONF_MY_HUB_ID])
+        cg.add(register_channel(hub, var))
+    ```
+
+    ```cpp
+    class MyHub : public Component {
+     public:
+      SLOT_LIST(MyHubChannel, channels_, register_channel, MY_HUB_CHANNEL_COUNT)
+
+      void loop() override {
+        for (auto *channel : this->channels_)
+          channel->update();
+      }
+    };
+    ```
+
+    `SLOT_LIST` goes in a public section. It declares a protected `channels_` list and a public
+    `register_channel()` that appends to it. The list is a `SlotList<T, N>`: a `StaticVector<T, N>`, or an empty
+    list that takes no space when `N` is 0.
+
+    - **`sub_*` helpers:** bind the helper to its hub to use it as their setter, for example
+      `await sensors(CONF_TEMPERATURE, partial(register_channel, hub))` with `sensors = sensor.sub_sensors(config)`.
+    - **Hand-written register method:** when registering takes more than a `push_back`, put
+      `SLOT_LIST_REQUIRES(MY_HUB_CHANNEL_COUNT)` before the method and store the entries in a
+      `[[no_unique_address]] SlotList<Entry, MY_HUB_CHANNEL_COUNT>` member. Keep the attribute, or an empty list
+      still takes space. Register through `cg.slot_list()` as before.
+    - **`#if` guards:** keep an `#if MY_HUB_CHANNEL_COUNT` only around code that needs a registered child's own
+      component, such as its entity type.
+    - **`cg.slot_counter()`:** use it instead when the C++ side adds itself to the list, or when the define
+      gates more than the list. Its define is absent when nothing requested a slot.
 
 1. **Runtime-known sizes**: Use `FixedVector` from `esphome/core/helpers.h` when the size is only known at runtime.
 
@@ -260,6 +360,36 @@ Choose containers carefully on embedded systems:
 1. **Avoid `std::deque`**: It allocates in 512-byte blocks regardless of element size, guaranteeing at least 512 bytes
    of RAM usage immediately. This is a major source of crashes on memory-constrained devices.
 
+1. **Queues**: Use a ring buffer from `esphome/core/helpers.h` instead of `std::queue` or `std::deque`.
+   `StaticRingBuffer<T, N>` holds `N` elements inline, and `FixedRingBuffer<T>` allocates its capacity once with
+   `init()`. Both have `push()`, `pop()`, `front()`, `size()`, `empty()`, `clear()` and iteration from oldest to newest;
+   `push()` returns false when the buffer is full. `StaticRingBuffer` also has `push_front()`, for a queue that puts
+   work back to run next (ESPHome 2026.12.0 and later, esphome/esphome#22262).
+
+    ```cpp
+    // Good - one allocation in setup(), none after
+    // In the class:
+    FixedRingBuffer<uint8_t> rx_buffer_;
+
+    // In setup():
+    this->rx_buffer_.init(256);
+    ```
+
+    `FixedRingBuffer` also has `push_overwrite()`, which drops the oldest element when full, `capacity()`, `full()`
+    and `free_space()`. For trivially copyable types it moves many elements at once:
+
+    ```cpp
+    // Store as many bytes as fit; returns how many were stored
+    size_t stored = this->rx_buffer_.push(data, len);
+
+    // Take up to sizeof(out) of the oldest bytes; returns how many were taken
+    uint8_t out[64];
+    size_t taken = this->rx_buffer_.pop(out, sizeof(out));
+    ```
+
+    The bulk `push()`, `pop()` and `free_space()` are available in ESPHome 2026.11.0 and later
+    (esphome/esphome#21474). Neither buffer is thread safe.
+
 1. **Byte buffers**: Avoid `std::vector<uint8_t>` unless the buffer needs to grow. Use `std::unique_ptr<uint8_t[]>`.
 
     ```cpp
@@ -279,6 +409,329 @@ Choose containers carefully on embedded systems:
 
 Note: Avoiding heap allocation after `setup()` is always required regardless of component type. The prioritization above
 is about the effort spent on container optimization (e.g., migrating from `std::vector` to `StaticVector`).
+
+#### Single callback slots
+
+A component that hands one subscriber (a listener, a filter) a pointer to call back stores it in an
+`InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is
+two words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that
+answers `bool`. The subscriber registers a capture-less lambda that casts the instance back:
+
+```cpp
+// In the hub
+using AdvertisementFilter = InstanceCallback<bool(const RawAdvertisement &)>;
+AdvertisementFilter filter_{};  // {} is "no subscriber"
+
+if (this->filter_.is_set() && !this->filter_.invoke(adv))
+  return;
+
+// In the subscriber
+hub->set_filter({this, [](void *self, const RawAdvertisement &adv) {
+                   return static_cast<MyComponent *>(self)->accept_(adv);
+                 }});
+```
+
+A slot written `{}` is unset; check `is_set()` before `invoke()`. Always declare the member as `filter_{}`: the members
+have no default initialisers, so a member written without `{}` holds indeterminate pointers, and `is_set()` can return
+true. They are left out on purpose, so an array of slots (a `StaticVector` of listeners) is not zeroed in its
+constructor, which would cost flash for every slot. For registrations that take any callable, use `Callback` or
+`CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#23953).
+
+#### Constant data in flash on the ESP8266
+
+On the ESP8266, `const` tables and string literals live in RAM unless they are marked `PROGMEM`; the other platforms
+keep them in flash either way. Mark constant arrays `PROGMEM` and read them with `progmem_memcpy()` or
+`progmem_read_byte()` from `esphome/core/hal.h`, which are a plain `memcpy` and dereference elsewhere, so no `#ifdef`
+is needed.
+
+A struct in flash cannot be read directly on the ESP8266: only aligned 32-bit reads work there, and the byte and
+16-bit reads of its smaller fields fault. To read one whole table entry or config struct, use `progmem_load()`, which
+works on every platform and takes any trivially copyable type with a default constructor. On the ESP8266 it returns a
+copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a `const` reference to the object itself and
+copies nothing. Bind the result with `const auto &`:
+
+```cpp
+const auto &entry = progmem_load(&PRESETS[i]);
+```
+
+A helper that passes the result on returns `progmem_ref_t<T>`, which is `T` on the ESP8266 and `const T &` elsewhere:
+
+```cpp
+// Before
+ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
+  ThermostatPresetEntry entry;
+  progmem_memcpy(&entry, &this->preset_config_[index], sizeof(entry));
+  return entry;
+}
+
+// After
+progmem_ref_t<ThermostatPresetEntry> ThermostatClimate::preset_entry_(uint8_t index) const {
+  return progmem_load(&this->preset_config_[index]);
+}
+```
+
+Bytes handed to a bus or to DMA must be in RAM, so copy the entry into a local first. Off the ESP8266 the reference
+points into flash, which some chips cannot DMA from:
+
+```cpp
+const I2CRegValue entry = progmem_load(&table[i]);
+```
+
+Do not return `&table[i]` or a `const T *` to save the copy: callers would read through it directly and fault on the
+ESP8266. Return `progmem_ref_t<T>` instead. `progmem_load()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#23899).
+
+#### String tables in flash
+
+A fixed set of strings looked up by index, such as mode or state names, goes in a `PROGMEM_STRING_TABLE`. It packs
+the strings into one blob, in flash on ESP8266 and in `.rodata` elsewhere, so nothing is copied to RAM and no pointer
+table is kept:
+
+```cpp
+#include "esphome/core/progmem.h"
+
+PROGMEM_STRING_TABLE(FanModeStrings, "AUTO", "LOW", "MEDIUM", "HIGH", "UNKNOWN");
+
+// mode is a FanMode enum; a value past the end returns the last entry, the usual "unknown" text
+ESP_LOGD(TAG, "Fan mode: %s", LOG_STR_ARG(FanModeStrings::get_log_str(mode)));
+```
+
+The index can be an enum or any integer type except `bool`, so it needs no cast. A value outside the table, including a
+negative one or one above 255, returns the fallback, which is the last entry unless you pass another index or enum value
+as the second argument. The fallback itself is not checked, so it must be inside the table. Declare the table at
+namespace scope, such as just above the function that uses it; the macro defines a struct with template members, which a
+function body cannot hold:
+
+```cpp
+enum Range : uint8_t { RANGE_DEFAULT, RANGE_2000, RANGE_5000, RANGE_10000 };
+
+// RANGE_DEFAULT is 0, so entry 0 is its name and also the text for any value outside the table
+PROGMEM_STRING_TABLE(RangeStrings, "default", "0-2000 ppm", "0-5000 ppm", "0-10000 ppm");
+
+void MySensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "  Range: %s", LOG_STR_ARG(RangeStrings::get_log_str(this->range_, RANGE_DEFAULT)));
+}
+```
+
+`get_log_str()` returns a `const LogString *` for logging and `get_progmem_str()` a `ProgmemStr` for code that reads flash
+strings, such as ArduinoJson. A table holds up to 255 strings. While the strings total 255 bytes or less, each entry
+has a one-byte offset; a larger table has no offset table and is walked at lookup time, which costs less flash than
+wider offsets for the rarely read message tables that get this big.
+`Name::MAX_LENGTH` is the longest string, which sizes a RAM copy on ESP8266 when the text goes to code that expects an
+ordinary `const char *` rather than a flash string:
+
+```cpp
+char message[AlarmMessages::MAX_LENGTH + 1];
+ESPHOME_strncpy_P(message, reinterpret_cast<const char *>(AlarmMessages::get_progmem_str(code)), sizeof(message));
+```
+
+A name that a device or Home Assistant sends arrives in RAM and is matched against the table with
+`progmem_string_table_find()`, which returns the index of the matching string or `-1`:
+
+```cpp
+PROGMEM_STRING_TABLE(ColorModeNames, "onoff", "brightness", "white", "color_temp");
+
+// value is what Home Assistant or the device sent, in RAM
+const int16_t index = progmem_string_table_find<ColorModeNames>(value.c_str(), value.size());
+if (index < 0) {
+  ESP_LOGW(TAG, "Unknown color mode '%s'", value.c_str());
+  return;
+}
+```
+
+The lookup takes a pointer and a length rather than a `StringRef`, because `string_ref.h` includes `progmem.h`. It
+walks the blob once whatever the table size, so it suits a name that arrives now and then, not a hot path.
+
+### Saved settings on the ESP8266
+
+A component that saves large values, or one value per configured entity, reserves them from its `to_code` with
+`preferences.reserve_preferences()`: the count, the size of one value in bytes, and whether the value is saved to
+flash, the same flag the component passes to `make_preference()` (the `storage:` option described under
+[Persisting Component State](/architecture/components/advanced/#persisting-component-state)). Leave the flag out
+for a component that calls `make_preference()` without an `in_flash` argument, which follows `restore_from_flash`.
+On platforms with room to spare the call does nothing.
+
+```python
+from esphome import preferences
+
+ZONE_SAVED_BYTES = 94  # sizeof(Polygon), pinned by a static_assert in polygon.h
+
+
+async def to_code(config):
+    ...
+    preferences.reserve_preferences(
+        len(zones), ZONE_SAVED_BYTES, preferences.is_in_flash(config[CONF_STORAGE])
+    )
+```
+
+After all code generation the esp8266 component adds up every component's reservations, because the space is
+shared and no component can judge its own share. Each value takes its size rounded up to 4-byte words plus one
+checksum word, so a 94-byte value takes 25 words. RTC memory holds 110 words in two regions of 78 and 32 that a
+single value cannot span, and the flash store holds 128 words with `restore_from_flash` or 64 without. The build
+fails when the reserved values cannot fit in any order. It only warns once reservations spill past the first RTC
+region, because the fit then depends on setup order, and saved values that do not reserve, such as a switch's
+restore state, also use that space and are not counted.
+
+### Helpers for raw device data
+
+`esphome/core/helpers.h` has small helpers for the byte work that device protocols need. Use them instead of writing
+the same bit and byte handling again in each component.
+
+#### Checksums
+
+Many serial and I2C devices end a frame with a simple checksum. These helpers cover the common kinds; most take a
+pointer, a length and an optional starting value, while `crc32()` takes the running CRC first, in zlib's argument
+order:
+
+| Helper | Result |
+| ------ | ------ |
+| `sum_bytes(data, len, sum = 0)` | Sum of the bytes, kept to 8 bits |
+| `sum16_bytes(data, len, sum = 0)` | Sum of the bytes, kept to 16 bits |
+| `xor_bytes(data, len, init = 0)` | XOR of the bytes |
+| `crc8()`, `crc16()`, `crc16be()` | CRCs with a choice of polynomial and bit order |
+| `crc32(crc, data, len)` | Standard reflected CRC-32 (zlib-compatible); seed with 0, or with a previous return value to continue across chunks |
+
+```cpp
+// Before
+uint8_t checksum = 0;
+for (uint8_t i = 0; i < 5; i++)
+  checksum ^= this->buffer_[i];
+
+// After
+const uint8_t checksum = xor_bytes(this->buffer_, 5);
+```
+
+Other checksums are built from these. An inverted XOR is `static_cast<uint8_t>(~xor_bytes(data, len))`, and
+`dfplayer`'s negated 16-bit sum is `static_cast<uint16_t>(-sum16_bytes(buffer + 1, 6))`. Keep the cast: `~` and `-`
+widen the result to `int`, so comparing it to a received byte without the cast always fails. Pass the starting value
+to include bytes that are not next to the data, such as a header sent separately.
+
+#### Writing integers into a buffer
+
+Byte order is the most common mistake in device code: the datasheet says big-endian or little-endian, and a
+hand-written row of shifts splits the value the other way round. Use the helper whose name matches the datasheet
+instead. `put_be16()`, `put_be24()` and `put_be32()` write a value most significant byte first (big-endian),
+`put_le16()` and `put_le32()` least significant byte first (little-endian). Each takes a pointer into an existing
+buffer and returns the pointer just past the bytes it wrote:
+
+```cpp
+// Before
+address[1] = (addr >> 8) & 0xFF;
+address[2] = addr & 0xFF;
+address[3] = (reg_cnt >> 8) & 0xFF;
+address[4] = reg_cnt & 0xFF;
+
+// After
+put_be16(address + 1, addr);
+put_be16(address + 3, reg_cnt);
+```
+
+The return value lets a frame be written in order without counting offsets, as in `p = put_be16(p, length);`. The
+width is part of the name, not taken from the argument: each helper writes exactly that many bytes and drops any
+higher bits, so `put_be16(p, x >> 8)` writes 2 bytes even when `x >> 8` is an `int`, and `put_be24()` drops the top
+byte of its `uint32_t`. A signed value is written as two's complement. The functions are plain byte stores, so
+the buffer does not need to be aligned. To go the other way, from bytes to a value, use `encode_uint16()`,
+`encode_value<T>()` and `encode_value_le<T>()`.
+
+#### Signed values of unusual widths
+
+Sensors often report a signed value in a width that is not a C++ type, such as 12 or 24 bits. `sign_extend<BITS>()`
+turns the low `BITS` bits of a `uint32_t` into an `int32_t`; any higher bits are ignored:
+
+```cpp
+// Before
+int32_t raw = (int32_t) (raw_energy << 8) >> 8; /* Sign-extend */
+
+// After
+int32_t raw = sign_extend<24>(raw_energy);
+```
+
+`sign_extend<24>(0xFFFFFE)` is `-2`. `BITS` can be from 1 to 32, which is checked when the code compiles. It is
+`constexpr`, so it also works in constants.
+
+#### Nibbles and 12-bit values
+
+Many chips pack two 4-bit fields into one byte, or split a 12-bit value into an 8-bit part and a nibble. Touch
+controllers are a common case: each coordinate is 12 bits, and the low 4 bits of X and Y share one byte. Spelled out
+as shifts and masks this is hard to read, so name the fields with `high_nibble()`, `low_nibble()` and
+`encode_uint12()`:
+
+```cpp
+// Before
+return {static_cast<uint8_t>(r[0] >> 4), static_cast<uint8_t>(r[0] & 0x0F),
+        static_cast<uint16_t>(r[1] << 4 | r[3] >> 4), static_cast<uint16_t>(r[2] << 4 | (r[3] & 0x0F)), r[4]};
+
+// After
+return {
+    .id = high_nibble(r[0]),
+    .event = low_nibble(r[0]),
+    .x = encode_uint12(r[1], high_nibble(r[3])),
+    .y = encode_uint12(r[2], low_nibble(r[3])),
+    .z = r[4],
+};
+```
+
+`high_nibble(b)` is the top 4 bits of a byte and `low_nibble(b)` the bottom 4. `encode_uint12(high_bits, low_bits)`
+puts 8 high bits above a 4-bit low part, ignoring anything above the low 4 bits of its second argument. When the
+nibble holds the top 4 bits instead, use `encode_uint16(low_nibble(b0), b1)`. For a signed 12-bit field, combine it
+with `sign_extend`: `sign_extend<12>(encode_uint12(msb, low_nibble(lsb)))`. All three are `constexpr` and available
+in ESPHome 2026.12.0 and later (esphome/esphome#22760).
+
+#### Setting or clearing register bits
+
+`assign_bits(reg, mask, on)` sets the bits of `mask` in `reg` when `on` is true and clears them otherwise. It changes
+`reg` in place:
+
+```cpp
+// Before
+if (value) {
+  this->output_mask_ |= (1 << pin);
+} else {
+  this->output_mask_ &= ~(1 << pin);
+}
+
+// After
+assign_bits(this->output_mask_, 1 << pin, value);
+```
+
+The mask is converted to the register's type first. For a register wider than `int`, use an unsigned mask: a negative
+`int` mask such as `1 << 31` is sign-extended, so it sets or clears the higher bits too. Write `1u << 31`,
+or `1ULL << n` for a 64-bit register. `assign_bits()` is available in ESPHome
+2026.11.0 and later (esphome/esphome#21184).
+
+### Knowing when a TCP peer has acknowledged sent data
+
+`Socket::all_sent_acked()` (`esphome/components/socket/socket.h`) says whether the peer has acknowledged everything
+written to a socket: nothing is left unsent or waiting for an ACK. Poll it from the main loop after a write, and stop
+at a fixed limit:
+
+```cpp
+// After a successful write: check every 100 ms, at most 8 times
+this->ack_polls_ = 0;
+this->set_interval(ACK_POLL_ID, 100, [this]() {
+  if (this->sock_->all_sent_acked() || ++this->ack_polls_ >= 8)
+    this->cancel_interval(ACK_POLL_ID);
+});
+```
+
+For example, a sleepy Thread child can poll its parent after a write, so the peer's ACK arrives at once instead of a
+whole `poll_period` later, and stop polling as soon as the ACK is in.
+
+- **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
+  Without them, or for a socket that is not loop monitored (made with a `*_loop_monitored()` factory or
+  `open(..., true)`), it returns `false`, so the caller stops at its own limit. The API sockets are monitored. The raw
+  TCP sockets used on ESP8266 and RP2 always return `false`.
+- **True is not proof of delivery.** It is also `true` when nothing on the socket can still be acknowledged: a socket
+  that is not TCP, a listening socket, or a connection that is gone.
+- **Always bound the wait.** A peer may never acknowledge.
+- **Nothing to enable.** There is no build flag; code that never calls it costs nothing.
+
+C code holding the lwIP core lock can call `esphome_lwip_tcp_all_acked(struct lwip_sock *sock)`
+(`esphome/core/lwip_fast_select.h`), next to `esphome_lwip_set_nodelay()`. It returns `true` for a socket that is not a
+live TCP connection (not TCP, listening, or gone), since nothing on it can still be acknowledged.
+
+Both are available in ESPHome 2027.1.0 and later (esphome/esphome#24250).
 
 ### Gating optional features behind conditional compilation
 
@@ -395,6 +848,22 @@ output path, even on the vast majority of configurations that never enable it.
 
 If you are unsure whether a feature clears the bar to remain ungated, gate it. Gating is cheap, removing is expensive.
 
+### YAML language features are frozen
+
+ESPHome plans to move its configuration files to yaml.rocks. Until that move is done, we do not accept new YAML
+language features ([esphome/backlog#201](https://github.com/esphome/backlog/issues/201)):
+
+- new YAML tags (ESPHome has `!include`, `!include_dir_*`, `!secret`, `!env_var`, `!lambda`, `!literal`, `!extend` and
+  `!remove`)
+- new behaviour in `packages:` or `substitutions:`, including new functions or filters for Jinja expressions
+- new ways to merge, override or remove parts of a configuration
+
+Bug fixes to the existing features are still welcome. This is only about how YAML files are read, included and
+combined; a component's own configuration options are not affected.
+
+Every feature of this kind would have to be carried over to yaml.rocks, and every tool that reads or edits
+configurations, such as the device builder, has to handle it as well.
+
 ### Use of external libraries
 
 In general, we try to avoid use of external libraries.
@@ -421,6 +890,36 @@ In general, we try to avoid use of external libraries.
   - Many constants used in components are already defined in `esphome/const.py`; no new constants
       should be added there unless used in core code.
   - Create a separate PR if/when you wish to move a constant into `esphome/components/const/__init__.py`.
+- Every component's `__init__.py` **must** define `DOMAIN = "<name>"`, where `<name>` is the component's folder name,
+  or CI checks will fail. Use `DOMAIN` (or `from esphome.components.<name> import DOMAIN as <NAME>_DOMAIN` from another
+  component) instead of repeating the component name as a string, for example `CORE.data[DOMAIN]`.
+- Keep a component's code generation state in a `@dataclass` under `CORE.data[DOMAIN]`, and read it through a getter
+  made by `core_data_accessor()` instead of writing the getter by hand. The getter creates the entry on first use, and
+  `CORE.data` is cleared between runs:
+
+  ```python
+  from dataclasses import dataclass, field
+
+  from esphome.core import core_data_accessor
+
+
+  @dataclass
+  class MyComponentData:
+      sources: list[str] = field(default_factory=list)
+
+
+  _get_data = core_data_accessor(DOMAIN, MyComponentData)
+  ```
+
+  The factory can also be a container type, such as `core_data_accessor(DOMAIN, set[str])`. It is available in
+  ESPHome 2026.12.0 and later (esphome/esphome#23603).
+- Create and register a component in `to_code` with `var = await cg.new_component(config)` instead of
+  `cg.new_Pvariable()` followed by `cg.register_component()`; further arguments go to the constructor. See
+  [Code generation](/architecture/components/#code-generation) (ESPHome 2027.1.0 and later, esphome/esphome#23782).
+- Read the target's framework version with `CORE.framework_version`, a `cv.Version` that sits next to
+  `CORE.target_platform` and `CORE.target_framework`, instead of `CORE.data[KEY_CORE][KEY_FRAMEWORK_VERSION]`
+  (ESPHome 2026.12.0 and later, esphome/esphome#22881). For example:
+  `if CORE.framework_version >= cv.Version(3, 2, 0):`
 - Using `AUTO_LOAD` to load main platform components (`sensor`, `binary_sensor`, `switch`, etc.) is not permitted.
 - Use Python's walrus operator for optional config gathering, except for boolean values. For example:
   `sensor_config := config.get(CONF_SENSOR)`
@@ -436,7 +935,8 @@ In general, we try to avoid use of external libraries.
   is used **exclusively** to **print values** determined during `setup()` -- nothing more.
 - For time tracking, use `App.get_loop_component_start_time()` rather than `millis()`. Hardware time reads are slow
   and repeated calls from multiple components degrades loop performance. The cached loop start time is sufficient for
-  most timing needs.
+  most timing needs. For work that may run at most once per interval, use `RateLimiter` (see
+  [Quick rule of thumb](/architecture/components/advanced/#quick-rule-of-thumb)).
 
     > [!WARNING]
     > **Time Caching**
@@ -459,6 +959,9 @@ In general, we try to avoid use of external libraries.
   - For any [`Component`](https://esphome.io/api/classesphome_1_1_component) (which is nearly everything), the
       well-known `set_timeout` method is also available; this can be a handy alternative to implementing a state
       machine.
+  - ESPHome warns in the log when a component holds the loop for too long; see
+      [The Loop Blocking Warning](/architecture/components/advanced#the-loop-blocking-warning) for how the warning
+      works and the narrow case where `UnavoidableBlockingScope` may be used.
 
 #### Components/platforms and entities
 
@@ -506,95 +1009,85 @@ managing user expectations. This section covers both C++ and Python APIs, and ho
 
 ### What is Considered Public C++ API?
 
-ESPHome distinguishes between different scopes of what constitutes the public C++ API:
+"Documented" means documented on [esphome.io](https://esphome.io) or
+[developers.esphome.io](https://developers.esphome.io). A comment, docstring or Doxygen note in the source code does
+not make a member documented.
 
-#### For Components
+#### Core and Base Entity Classes
 
-For individual components (sensors, switches, displays, etc.), **only features documented in the user-facing
-documentation at [esphome.io](https://esphome.io)** are considered part of the public C++ API.
+For core functionality (anything in `esphome/core/`) and the base entity classes (`Component`, `EntityBase`, `Sensor`,
+`BinarySensor`, `Switch`, etc.), **every `public` C++ member is public API**. Many external components inherit from
+or call these classes, so they form the contract everything else builds on.
 
-- **Public API**: Any method, property, or behavior that is documented in the component's documentation page
-- **Internal Implementation**: Everything else, even if technically `public` in C++
+- **Public API**: every `public` method or member in `esphome/core/` and the base entity classes
+- **Internal Implementation**: `protected` and `private` members
 
-**Why the distinction?** Many C++ members are marked `public` purely for technical reasons—typically so Python code
-generation can access them. These are implementation details, not stable interfaces.
+The platform components count as core: `esp32`, `esp8266`, `rp2`, `libretiny` (with `bk72xx`, `rtl87xx` and
+`ln882x`), `nrf52`, `zephyr` and `host`. Every other component builds on them, so their `public` C++ members and the
+Python helpers other components call (such as `esp32.add_idf_sdkconfig_option()`) are public API, documented or not.
+A new helper in core or a platform component that other components call is new public API: add it in its own PR,
+shaped so every existing site doing the same thing can use it, and convert those sites in a follow-up PR. A helper a
+component uses only inside itself is not covered.
 
-> [!NOTE]
-> **Component Example**
->
-> ```cpp
-> // In a sensor component
-> class MySensorComponent : public PollingComponent, public sensor::Sensor {
->  public:
->   void set_update_interval(uint32_t interval);  // Documented in esphome.io - PUBLIC API
->   void set_internal_buffer_size(size_t size);   // Not documented - INTERNAL, may change
->
->  protected:
->   size_t buffer_size_{256};  // Internal implementation detail
-> };
-> ```
->
-> If `set_update_interval` is documented on esphome.io, changing its signature is a breaking change. However,
-> `set_internal_buffer_size` can be changed or removed freely since it's not documented.
+Changing or removing one needs a 6-month `ESPDEPRECATED` window, or, when a clean break is unavoidable, a
+**Developer breaking change** with a migration note in the PR description.
 
-#### For Core, Base Entity Classes, and Components with Global Accessors
+#### Components, Including Those With a Global Accessor
 
-For core functionality (anything in `esphome/core/`), base entity classes (like `Component`, `Sensor`, `BinarySensor`,
-`Switch`, etc.), and components accessible via global accessors, **all `public` C++ members are considered part of the
-public API**.
+For individual components (sensors, switches, displays, etc.), **only documented members are public API**. This
+includes components that expose a global accessor (`global_wifi_component`, `global_api_server`,
+`global_preferences`, ...): being reachable through a global pointer does not make a member stable.
 
-- **Public API**: Any `public` method or member in:
-  - Core classes (`esphome/core/` directory)
-  - Base entity classes
-  - Components with global accessors (e.g., `global_api_server`, `global_preferences`, `global_voice_assistant`,
-    `global_bluetooth_proxy`)
-- **Internal Implementation**: `protected` and `private` members (including in components with global accessors)
-- **Exception**: Methods that are exclusively called by Python codegen (typically configuration setters) are not public
-  API, even if marked `public` in components with global accessors
-
-This stricter definition exists because:
-
-- These classes form the foundation that all components build upon
-- Many users create external components that inherit from or interact with these base classes
-- Global accessors explicitly expose components for use by other components, making them part of the public contract
+- **Public API**: methods, actions and behavior documented on esphome.io or developers.esphome.io. Changing one is a
+  breaking change.
+- **Undocumented API**: every other `public` member that is meant to be called at run time, by lambdas, other
+  components or helper classes. It may change or be removed with the **Undocumented C++ API change** box ticked;
+  no deprecation is required.
+- **Code generation only**: a `public` member that exists solely for code generation to call (a configuration setter
+  that `to_code` emits) and is not meant to be called at run time. Changing it needs neither box.
+- **Internal Implementation**: `protected` and `private` members.
 
 > [!NOTE]
-> **Core and Global Accessor Examples**
+> **Example**
 >
 > ```cpp
-> // In esphome/core/component.h
-> class Component {
+> // In esphome/components/wifi/wifi_component.h
+> class WiFiComponent : public Component {
 >  public:
->   virtual void setup();           // PUBLIC API - cannot change signature
->   virtual void loop();            // PUBLIC API - cannot change signature
->   void set_timeout(/* ... */);    // PUBLIC API - cannot change signature
+>   bool is_connected() const;          // PUBLIC API - documented on the esphome.io wifi page
+>   bool is_ap_active() const;          // PUBLIC API - documented on the esphome.io wifi page
+>   void set_sta(const WiFiAP &ap);     // PUBLIC API - documented on developers.esphome.io (wifi)
+>   void start_scanning();              // UNDOCUMENTED - may change with the checkbox ticked
+>   void set_reboot_timeout(uint32_t);  // CODE GENERATION ONLY - no box needed
 >
 >  protected:
->   CallbackManager<void()> *defer_;  // INTERNAL - can change
+>   bool connected_;                    // INTERNAL - can change
 > };
 >
-> // In esphome/components/api/api_server.h
-> class APIServer : public Component {
->  public:
->   void send_log_message(/* ... */);      // PUBLIC API - used via global_api_server
->   bool is_connected();                   // PUBLIC API - used via global_api_server
->   void set_port(uint16_t port);          // INTERNAL - only called by Python codegen
->
->  protected:
->   uint16_t port_;                        // INTERNAL - can change
-> };
->
-> extern APIServer *global_api_server;  // Global accessor exposes this component
+> extern WiFiComponent *global_wifi_component;
 > ```
 >
-> Any change to the `public` methods in `Component` or public methods like `send_log_message()` in `APIServer`
-> is a breaking change because external components access these via global accessors. However, `set_port()` is
-> only called by Python codegen, so it can be changed.
+> Changing `is_connected()` is a breaking change, because lambdas on esphome.io call it as
+> `wifi::global_wifi_component->is_connected()` and `id(wifi_id).is_connected()`, and so is changing `set_sta()`,
+> which the wifi page on this site documents. `start_scanning()` is documented on neither site, so a PR may change it
+> by ticking **Undocumented C++ API change**. `set_reboot_timeout()` is only called by code
+> generation, so changing it needs neither box.
+
+#### Which PR Template Box to Tick
+
+- **Developer breaking change**: a change to public API as defined above, including marking a class `final` (see
+  [Marking leaf classes as `final`](#marking-leaf-classes-as-final)). Not for build changes that leave every
+  documented call working.
+- **Undocumented C++ API change**: a change to an undocumented `public` member that lambda users or external
+  components may depend on. Not for `protected` or `private` members, or for pure additions.
+- Code that has not been in a release yet needs neither box, and neither does a member only code generation calls.
+- A change to a documented member also updates its esphome.io or developers.esphome.io page in the same release, so
+  published examples keep compiling.
 
 ### What Constitutes a C++ Breaking Change?
 
-A breaking change is any modification that could cause existing external components to stop compiling or behaving
-correctly. Breaking changes must be:
+A breaking change is any change to public API (see above) that could cause existing external components or
+configurations to stop compiling or behaving correctly. Breaking changes must be:
 
 1. **Documented** in the PR description (which generates release notes)
 1. **Justified** with clear reasoning for why the change is necessary
@@ -602,19 +1095,20 @@ correctly. Breaking changes must be:
 
 #### C++ Breaking Changes Include
 
-- Changing the signature of a documented/public method
-- Removing a documented public method
+- Changing the signature of a documented method, or of a `public` method in core, a platform component or a base
+  entity class
+- Removing a documented method, or a `public` method from core, a platform component or a base entity class
 - Changing the behavior of a documented feature in an incompatible way
-- Renaming public classes or methods from core/base entity classes
+- Renaming public classes or methods from core, platform components or base entity classes
 - Changing virtual method signatures that components override
-- Removing public methods from core/base entity classes
-- Changing the inheritance hierarchy of core/base classes
+- Changing the inheritance hierarchy of core, platform component or base classes
 
 #### Not C++ Breaking Changes
 
 - Refactoring internal implementation details
 - Changing `protected` or `private` members
-- Removing undocumented public methods from components (though a deprecation notice is courteous)
+- Changing or removing undocumented `public` members of a component other than a platform component, including one
+  with a global accessor (tick **Undocumented C++ API change** instead)
 - Adding new public methods (as long as they don't conflict with existing usage)
 - Adding new optional parameters with default values
 - Adding new virtual methods with default implementations
@@ -624,10 +1118,11 @@ correctly. Breaking changes must be:
 > [!WARNING]
 > **Use at Your Own Risk**
 >
-> Users are free to use any `public` C++ method in their external components, but only documented APIs are guaranteed
-> to remain stable. Undocumented public methods in components may change or be removed at any time without notice.
+> Users are free to call any `public` C++ method from lambdas and external components, but only documented methods
+> are guaranteed to stay stable. Undocumented `public` methods of a component, including one reached through a global
+> accessor, may change or be removed in any release.
 >
-> For core and base entity classes, all `public` members are considered stable API.
+> For core, the platform components and base entity classes, all `public` members are considered stable API.
 
 ### C++ Deprecation Process
 
@@ -829,7 +1324,7 @@ is identical, only the dump and editor presentation change.
 Unlike C++, most Python code in ESPHome is **internal implementation** unless explicitly documented:
 
 - **Public API**: Only functions and classes documented in developer documentation or explicitly intended for use by
-  external components
+  external components, plus the helpers of `esphome/core/` and the platform components that other components call
 - **Internal Implementation**: All other Python code, even if not prefixed with underscore
 
 > [!NOTE]
@@ -840,6 +1335,8 @@ Unlike C++, most Python code in ESPHome is **internal implementation** unless ex
 > import esphome.codegen as cg
 > import esphome.config_validation as cv
 > from esphome.const import CONF_ID
+>
+> DOMAIN = "my_component"
 >
 > # PUBLIC - documented configuration schema
 > CONF_CUSTOM_PARAM = "custom_param"
@@ -869,6 +1366,8 @@ to stop working.
 - Removing a platform or component
 - Changing the generated C++ code in ways that break documented C++ API
 - Changing configuration inheritance (e.g., removing schema extensions)
+- Removing, renaming or changing the signature of a public Python function or class (see
+  [Python Functions and Classes](#python-functions-and-classes))
 
 #### Not Python Breaking Changes
 
@@ -884,10 +1383,9 @@ to stop working.
 > [!WARNING]
 > **External Components**
 >
-> External components that rely on ESPHome's Python implementation may break between releases. Only documented
-> configuration schemas are guaranteed stable. Python code in `esphome/core/` that is actively used by existing core
-> components is considered stable API. Python code that is not called by any core component is internal implementation
-> and may change at any time.
+> External components that rely on ESPHome's Python implementation may break between releases. Documented
+> configuration schemas, documented Python API and the helpers of `esphome/core/` and the platform components that
+> other components call are stable API. Other Python code is internal implementation and may change at any time.
 
 ### Python Deprecation Process
 
@@ -1077,22 +1575,40 @@ When submitting a PR with breaking changes, structure your description to includ
 
 ## Running CI checks locally
 
-You can run the lint and GitHub Actions checks via a docker image:
+The lint checks run as git hooks on every commit. `script/setup`, from
+[Setting up a development environment](/contributing/development-environment/), installs them using
+[prek](https://prek.j178.dev/). To run the same checks over the whole tree, with the virtual environment activated:
 
 ```bash
-# Full lint+test suite
-docker run --rm -v "${PWD}/":/esphome -it ghcr.io/esphome/esphome-lint script/fulltest
-
-# Run lint only over changed files
-docker run --rm -v "${PWD}/":/esphome -it ghcr.io/esphome/esphome-lint script/quicklint
+prek run --all-files
 ```
 
-If you are using Windows and have docker installed, the syntax is slightly different.
-If you have cloned ESPHome to `c:\edev\esphome` the path will be `c/edev/esphome`
+This covers Ruff, Ruff's formatter, pyupgrade, yamllint, clang-format, pylint and `script/ci-custom.py`, the same
+set the lint jobs in CI run.
+
+The remaining CI jobs are separate commands:
 
 ```bash
-# convert the volume format
-$current_dir=(Get-Location).Path.ToLower().Replace(':','').Replace('\','/')
-# Run lint only over changed files from powershell
-docker run --rm -v "$($current_dir):/esphome" -it ghcr.io/esphome/esphome-lint script/quicklint
+# C++ static analysis over the files you changed, headers included; the first run downloads the toolchains it needs
+script/clang-tidy --changed --all-headers
+
+# Python unit tests
+pytest tests/unit_tests
+
+# Build a component's test configurations; see the component tests page for -e config and the platform options
+script/test_build_components -e compile -c <component>
 ```
+
+The last one is described in more detail under
+[Component/platform test configurations](/architecture/ci/component_tests#running-the-tests).
+
+On Windows, run `script/setup.bat` instead of `script/setup`, and invoke the scripts through Python, since PowerShell
+cannot execute them directly and `script/test_build_components` is a symlink to the `.py` file:
+
+```powershell
+python script/clang-tidy --changed --all-headers
+python script/test_build_components.py -e compile -c <component>
+```
+
+The `ghcr.io/esphome/esphome-lint` Docker image and the `script/quicklint` and `script/fulltest` wrappers it ran
+have been retired. The last image, 2025.4.2, ships Python 3.11, which cannot parse the current scripts.

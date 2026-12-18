@@ -295,10 +295,11 @@ await automation.build_grouped_callback_automations(
 - The filters are `CHANGE_TRIGGER.entered` (edge into true), `CHANGE_TRIGGER.left` (edge out of true) and
   `CHANGE_TRIGGER.changed` (any change; text is watched as a null-terminated `const char *` and compared as text). They
   render as `esphome::internal::change_trigger::entered()`, `left()` and `changed()` from `esphome/core/automation.h`,
-  under `internal`, so no YAML id has to be reserved for them. A non-owning `last_type` such as `StringRef` points into
-  the watched value's source, which must outlive it. The `const char *` copy keeps the pointer, not the text: the text
-  must stay unchanged until the watched value points somewhere else, because a buffer rewritten in place compares equal
-  to itself and the change is not reported.
+  under `internal`, so no YAML id has to be reserved for them. A non-owning `last_type` such as `StringRef` points at
+  the watched value's bytes, which must stay valid and unchanged until the next state change replaces the copy: freed
+  bytes leave it dangling. The `const char *` copy keeps the pointer, not the text: the text must stay unchanged until
+  the watched value points somewhere else. In both cases a buffer rewritten in place compares equal to itself and the
+  change is not reported.
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
   `{parent}`. It is tested in the generated function, after the filter.

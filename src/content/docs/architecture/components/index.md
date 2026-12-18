@@ -60,9 +60,7 @@ CONFIG_SCHEMA = cv.Schema({
 })
 
 async def to_code(config):
-    var = cg.new_Pvariable(config[CONF_ID])
-
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 
     cg.add(var.set_foo(config[CONF_FOO]))
     if bar := config.get(CONF_BAR):
@@ -184,6 +182,50 @@ CONFIG_SCHEMA = cv.Schema(
 )
 ```
 
+When any time period is allowed between two limits, use `cv.time_period_range(validator, min=None, max=None)`. The
+bounds are a string with a unit (`"512ms"`, `"1h"`) or a `TimePeriod`, and either may be left out. It is the same as
+`cv.All()` of the validator and a `cv.Range()`, so the value keeps the type the validator returns and the error text
+does not change:
+
+```python
+# Before
+cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.All(
+    cv.positive_time_period_milliseconds,
+    cv.Range(min=cv.TimePeriod(milliseconds=1), max=cv.TimePeriod(milliseconds=512)),
+),
+
+# After
+cv.Optional(CONF_INTEGRATION_TIME, default="100ms"): cv.time_period_range(
+    cv.positive_time_period_milliseconds, min="1ms", max="512ms"
+),
+```
+
+Both bounds are inclusive; for an exclusive bound, keep `cv.All()` with `cv.Range()` and pass `min_included=False` or
+`max_included=False`. `cv.time_period_range()` is available in ESPHome 2027.1.0 and later (esphome/esphome#23905).
+
+Three shortcuts cover the common hardware limits: a positive time period that fits the C++ field it is stored in.
+`cv.uint16_milliseconds(min=None)` allows at most 65535ms, `cv.uint16_seconds(min=None)` at most 65535s, and
+`cv.uint32_microseconds(min=None)` at most 4294967295us. Each is `cv.time_period_range()` of the matching
+`cv.positive_time_period_milliseconds`, `cv.positive_time_period_seconds` or `cv.positive_time_period_microseconds`,
+so `to_code` gets that validator's type and the bounds are inclusive. `min` is a string with a unit or a
+`TimePeriod`, and may be left out:
+
+```python
+# Before
+cv.Optional(CONF_TIMING_BUDGET): cv.All(
+    cv.positive_time_period_microseconds,
+    cv.Range(
+        min=cv.TimePeriod(microseconds=20000),
+        max=cv.TimePeriod(microseconds=4294967295),
+    ),
+),
+
+# After
+cv.Optional(CONF_TIMING_BUDGET): cv.uint32_microseconds(min="20000us"),
+```
+
+All three are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
+
 #### Code generation
 
 The `to_code` method is called after the entire configuration has been validated. It is given the parsed `config`
@@ -192,22 +234,30 @@ object for this instance of this component and uses it to determine exactly what
 object as required/specified.
 
 ```python
-var = cg.new_Pvariable(config[CONF_ID])
+var = await cg.new_component(config)
 ```
 
 `var` becomes a special object that represents the actual C++ object that will be generated. The `CONF_ID` that
 represents the above `cv.GenerateID()` contains both the `id` string and the class name of the component -- in our
-example, this is `ExampleComponent`. Subsequent arguments to `new_Pvariable` are arguments that can be passed to the
-constructor of the class.
+example, this is `ExampleComponent`.
 
-```python
-await cg.register_component(var, config)
-```
+`cg.new_component()` does two things. It creates the object with `cg.new_Pvariable(config[CONF_ID])`, which places it
+in static memory instead of on the heap, and it calls `cg.register_component(var, config)`, which generates the C++
+that registers the component with the application so that its `setup`, `loop` and/or `update` methods are called
+correctly. Any further arguments go to the constructor, for example `await cg.new_component(config, parent)`. Template
+arguments go first, as with `cg.new_Pvariable()`: `await cg.new_component(config, template_args, parent)`. When the
+component's ID is under another key, name it with `id_key`, for example a light output declared under
+`CONF_OUTPUT_ID`: `await cg.new_component(config, id_key=CONF_OUTPUT_ID)`.
 
-This line generates `App.register_component(var)` in C++ which registers the component so that its `setup`, `loop`
-and/or `update` methods are called correctly.
+Create every registered component this way, or with `cg.new_Pvariable()` followed by `cg.register_component()`.
+`cg.Pvariable(id, SubClass.new(...))`, which drivers such as `ili9xxx` use to create a model-specific subclass, also
+places the object in static memory and may be registered the same way. Do not create a component some other way and
+then register it, and do not inherit `Component` through a `virtual` base
+class: the component list is moving into a table built when the firmware is compiled (esphome/esphome#23779), which
+needs each component in static memory with a plain `Component` base. `cg.new_component()` is available in ESPHome
+2027.1.0 and later (esphome/esphome#23782).
 
-For a component on a bus, these two calls and the bus registration are replaced by one helper:
+For a component on a bus, a matching helper creates and registers the component and also registers it on the bus:
 `i2c.new_i2c_component()`, `uart.new_uart_component()`, `spi.new_spi_component()`,
 `modbus.new_modbus_client_component()`, `ble_device_base.new_ble_device_component()` or
 `ble_client.new_ble_node_component()`.
@@ -448,11 +498,16 @@ These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#2146
 
 A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
 `CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
-when they change. In final validation, `logger.serial_hardware_uart()` and `logger.configured_hardware_uart()`
-(ESPHome 2026.12.0 and later, esphome/esphome#23466) say which UART the logger uses. In `to_code`,
-`network.configured_interfaces()` (esphome/esphome#23323) and `debug_scheduler_enabled()` from `esphome.core.config`
-(esphome/esphome#23451), both 2026.12.0 and later, answer for the network and the scheduler. When none fits, add one
-to the component that owns the setting.
+when they change.
+
+| Helper | Use in | Answers | Since |
+| --- | --- | --- | --- |
+| `logger.serial_hardware_uart()`, `logger.configured_hardware_uart()` | final validation | which UART the logger uses | 2026.12.0 (esphome/esphome#23466) |
+| `network.configured_interfaces()` | `to_code` | which network interfaces are configured | 2026.12.0 (esphome/esphome#23323) |
+| `debug_scheduler_enabled()` from `esphome.core.config` | `to_code` | whether `debug_scheduler` is on | 2026.12.0 (esphome/esphome#23451) |
+| `suspend_loop_enabled()` from `esphome.core.config` | `to_code` | whether `suspend_loop` is on | 2027.1.0 (esphome/esphome#24340) |
+
+When none of these fits, add one to the component that owns the setting.
 
 A hardware resource that only one component may drive is claimed through the component that owns it, and the build
 fails when a second one claims it. On the ESP8266, a component that programs hardware timer 1 calls `use_timer1()`

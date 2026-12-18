@@ -214,6 +214,42 @@ format_hex_to(hex, serial);         // "1a2b3c4d"
 format_hex_pretty_to(hex, serial);  // "1A2B3C4D", no separators
 ```
 
+For parsing a number from text, `parse_number<T>()` (in `esphome/core/helpers.h`) takes an integer type or `float`
+and returns an `optional<T>`, which is empty when the whole string is not a valid number in range. It accepts a
+`StringRef` directly, such as an MQTT payload or a trigger's `StringRef` argument, so there is no need to call
+`.c_str()` or convert to `std::string` first. Text up to 31 characters is parsed from a stack buffer without building a
+`std::string`; longer text falls back to a temporary `std::string`:
+
+```cpp
+// payload is a StringRef
+auto value = parse_number<float>(payload);
+if (value.has_value())
+  this->publish_state(*value);
+```
+
+The `StringRef` form is available in ESPHome 2027.1.0 and later (esphome/esphome#23788).
+
+`StringRef` (`esphome/core/string_ref.h`) is a pointer and a length into text owned by someone else, such as an MQTT
+payload or an entity's state. It reads like `std::string_view`: `c_str()`, `data()`, `size()`, `empty()`, `front()`,
+`back()`, `[]` and `begin()`/`end()`, and it compares with `==` against a literal or another string. Read it without
+copying; build a `std::string` only when the text must outlive the call.
+
+A `StringRef` returned by an entity getter or by `App` points at a NUL-terminated string, so its `c_str()` can go
+straight to `%s`. One made from a pointer and a length, such as an MQTT payload or a trigger argument, may not be
+terminated, and an empty one in a generated API message holds a null pointer. When the source is not known, print with
+`%.*s` and `size()`, and check `empty()` first, before printing it or calling `front()` or `back()`:
+
+```cpp
+// payload is a StringRef from a trigger argument
+if (payload.empty())
+  return;
+ESP_LOGD(TAG, "Received %.*s", (int) payload.size(), payload.data());
+if (payload.back() == '\n')
+  this->handle_line_(payload);
+```
+
+`data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:
@@ -374,12 +410,77 @@ Choose containers carefully on embedded systems:
 Note: Avoiding heap allocation after `setup()` is always required regardless of component type. The prioritization above
 is about the effort spent on container optimization (e.g., migrating from `std::vector` to `StaticVector`).
 
+#### Single callback slots
+
+A component that hands one subscriber (a listener, a filter) a pointer to call back stores it in an
+`InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is
+two words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that
+answers `bool`. The subscriber registers a capture-less lambda that casts the instance back:
+
+```cpp
+// In the hub
+using AdvertisementFilter = InstanceCallback<bool(const RawAdvertisement &)>;
+AdvertisementFilter filter_{};  // {} is "no subscriber"
+
+if (this->filter_.is_set() && !this->filter_.invoke(adv))
+  return;
+
+// In the subscriber
+hub->set_filter({this, [](void *self, const RawAdvertisement &adv) {
+                   return static_cast<MyComponent *>(self)->accept_(adv);
+                 }});
+```
+
+A slot written `{}` is unset; check `is_set()` before `invoke()`. Always declare the member as `filter_{}`: the members
+have no default initialisers, so a member written without `{}` holds indeterminate pointers, and `is_set()` can return
+true. They are left out on purpose, so an array of slots (a `StaticVector` of listeners) is not zeroed in its
+constructor, which would cost flash for every slot. For registrations that take any callable, use `Callback` or
+`CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#23953).
+
 #### Constant data in flash on the ESP8266
 
 On the ESP8266, `const` tables and string literals live in RAM unless they are marked `PROGMEM`; the other platforms
 keep them in flash either way. Mark constant arrays `PROGMEM` and read them with `progmem_memcpy()` or
 `progmem_read_byte()` from `esphome/core/hal.h`, which are a plain `memcpy` and dereference elsewhere, so no `#ifdef`
 is needed.
+
+A struct in flash cannot be read directly on the ESP8266: only aligned 32-bit reads work there, and the byte and
+16-bit reads of its smaller fields fault. To read one whole table entry or config struct, use `progmem_load()`, which
+works on every platform and takes any trivially copyable type with a default constructor. On the ESP8266 it returns a
+copy; on the other platforms `PROGMEM` is ordinary memory, so it returns a `const` reference to the object itself and
+copies nothing. Bind the result with `const auto &`:
+
+```cpp
+const auto &entry = progmem_load(&PRESETS[i]);
+```
+
+A helper that passes the result on returns `progmem_ref_t<T>`, which is `T` on the ESP8266 and `const T &` elsewhere:
+
+```cpp
+// Before
+ThermostatPresetEntry ThermostatClimate::preset_entry_(uint8_t index) const {
+  ThermostatPresetEntry entry;
+  progmem_memcpy(&entry, &this->preset_config_[index], sizeof(entry));
+  return entry;
+}
+
+// After
+progmem_ref_t<ThermostatPresetEntry> ThermostatClimate::preset_entry_(uint8_t index) const {
+  return progmem_load(&this->preset_config_[index]);
+}
+```
+
+Bytes handed to a bus or to DMA must be in RAM, so copy the entry into a local first. Off the ESP8266 the reference
+points into flash, which some chips cannot DMA from:
+
+```cpp
+const I2CRegValue entry = progmem_load(&table[i]);
+```
+
+Do not return `&table[i]` or a `const T *` to save the copy: callers would read through it directly and fault on the
+ESP8266. Return `progmem_ref_t<T>` instead. `progmem_load()` is available in ESPHome 2027.1.0 and later
+(esphome/esphome#23899).
 
 #### String tables in flash
 
@@ -599,6 +700,39 @@ The mask is converted to the register's type first. For a register wider than `i
 or `1ULL << n` for a 64-bit register. `assign_bits()` is available in ESPHome
 2026.11.0 and later (esphome/esphome#21184).
 
+### Knowing when a TCP peer has acknowledged sent data
+
+`Socket::all_sent_acked()` (`esphome/components/socket/socket.h`) says whether the peer has acknowledged everything
+written to a socket: nothing is left unsent or waiting for an ACK. Poll it from the main loop after a write, and stop
+at a fixed limit:
+
+```cpp
+// After a successful write: check every 100 ms, at most 8 times
+this->ack_polls_ = 0;
+this->set_interval(ACK_POLL_ID, 100, [this]() {
+  if (this->sock_->all_sent_acked() || ++this->ack_polls_ >= 8)
+    this->cancel_interval(ACK_POLL_ID);
+});
+```
+
+For example, a sleepy Thread child can poll its parent after a write, so the peer's ACK arrives at once instead of a
+whole `poll_period` later, and stop polling as soon as the ACK is in.
+
+- **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
+  Without them, or for a socket that is not loop monitored (made with a `*_loop_monitored()` factory or
+  `open(..., true)`), it returns `false`, so the caller stops at its own limit. The API sockets are monitored. The raw
+  TCP sockets used on ESP8266 and RP2 always return `false`.
+- **True is not proof of delivery.** It is also `true` when nothing on the socket can still be acknowledged: a socket
+  that is not TCP, a listening socket, or a connection that is gone.
+- **Always bound the wait.** A peer may never acknowledge.
+- **Nothing to enable.** There is no build flag; code that never calls it costs nothing.
+
+C code holding the lwIP core lock can call `esphome_lwip_tcp_all_acked(struct lwip_sock *sock)`
+(`esphome/core/lwip_fast_select.h`), next to `esphome_lwip_set_nodelay()`. It returns `true` for a socket that is not a
+live TCP connection (not TCP, listening, or gone), since nothing on it can still be acknowledged.
+
+Both are available in ESPHome 2027.1.0 and later (esphome/esphome#24250).
+
 ### Gating optional features behind conditional compilation
 
 ESPHome runs on devices with very limited RAM and flash. Every byte added to a base class, core component, or widely
@@ -779,6 +913,9 @@ In general, we try to avoid use of external libraries.
 
   The factory can also be a container type, such as `core_data_accessor(DOMAIN, set[str])`. It is available in
   ESPHome 2026.12.0 and later (esphome/esphome#23603).
+- Create and register a component in `to_code` with `var = await cg.new_component(config)` instead of
+  `cg.new_Pvariable()` followed by `cg.register_component()`; further arguments go to the constructor. See
+  [Code generation](/architecture/components/#code-generation) (ESPHome 2027.1.0 and later, esphome/esphome#23782).
 - Read the target's framework version with `CORE.framework_version`, a `cv.Version` that sits next to
   `CORE.target_platform` and `CORE.target_framework`, instead of `CORE.data[KEY_CORE][KEY_FRAMEWORK_VERSION]`
   (ESPHome 2026.12.0 and later, esphome/esphome#22881). For example:
@@ -798,7 +935,8 @@ In general, we try to avoid use of external libraries.
   is used **exclusively** to **print values** determined during `setup()` -- nothing more.
 - For time tracking, use `App.get_loop_component_start_time()` rather than `millis()`. Hardware time reads are slow
   and repeated calls from multiple components degrades loop performance. The cached loop start time is sufficient for
-  most timing needs.
+  most timing needs. For work that may run at most once per interval, use `RateLimiter` (see
+  [Quick rule of thumb](/architecture/components/advanced/#quick-rule-of-thumb)).
 
     > [!WARNING]
     > **Time Caching**

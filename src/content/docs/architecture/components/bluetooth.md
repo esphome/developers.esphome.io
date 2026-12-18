@@ -320,6 +320,7 @@ async def to_code(config):
 
 A request made after `to_code` raises an error. A user's `CONFIG_BT_CTRL_SCAN_DUPL_CACHE_SIZE`
 (C3/S3) or `CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE` (ESP32) in `sdkconfig_options` overrides any request.
+`request_scan_duplicate_cache_size()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24504).
 
 ## Migrating from the esp32-only API
 

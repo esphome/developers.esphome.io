@@ -318,7 +318,8 @@ async def to_code(config):
     esp32_ble.request_scan_duplicate_cache_size(100)
 ```
 
-A request raises an error once the size is written, which happens after every component's `to_code` has run. A user's `CONFIG_BT_CTRL_SCAN_DUPL_CACHE_SIZE`
+A request raises an error once the size is written, which happens after every component's `to_code` has run.
+A user's `CONFIG_BT_CTRL_SCAN_DUPL_CACHE_SIZE`
 (C3/S3) or `CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE` (ESP32) in `sdkconfig_options` overrides any request.
 `request_scan_duplicate_cache_size()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24504).
 

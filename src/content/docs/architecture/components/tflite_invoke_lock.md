@@ -10,7 +10,7 @@ component that calls `tflite::MicroInterpreter::Invoke()` takes it around that c
 
 ## Using the lock
 
-Load the component from your own:
+Load the component from the `AUTO_LOAD` list in your component's `__init__.py`:
 
 ```python
 AUTO_LOAD = ["tflite_invoke_lock"]
@@ -33,6 +33,23 @@ bool MyComponent::run_model_() {
 
 The constructor waits while another task holds the lock, and the destructor releases it. The component does not add
 `esp-tflite-micro` to the build; the component that owns the interpreter does that.
+
+### Without waiting
+
+`InvokeLock(false)` takes the lock only if it is free. Use it on the main loop, or on any task that has to keep feeding
+its watchdog, so that it does not stall behind a long inference on another task. `acquired()` is false when the lock
+was busy as well as when this task already holds it, so always check it, and skip or retry later when it is false:
+
+```cpp
+void MyComponent::loop() {
+  tflite_invoke_lock::InvokeLock lock(false);
+  if (!lock.acquired())
+    return;  // another task is invoking; try again on the next loop
+  this->interpreter_->Invoke();
+}
+```
+
+`tflite_micro_runtime` takes the lock this way on the main loop.
 
 ## Rules
 

@@ -118,6 +118,19 @@ platform-split accessor: it returns the historical `esp_ble_addr_type_t` on esp3
 elsewhere — compare it against the shared constants above, or use the fully portable
 `address_type_str()` (`"PUBLIC"`, `"RANDOM"`, `"RPA_PUBLIC"`, `"RPA_RANDOM"`).
 
+A component that holds an address as a `uint64_t` (from `address_uint64()` or its configuration) prints it
+with `ble_device_base::format_address_to()`, which writes the usual `AA:BB:CC:DD:EE:FF` text into a
+buffer of `MAC_ADDRESS_PRETTY_BUFFER_SIZE` and returns it, so a log line needs no hand-written unpacking:
+
+```cpp
+char addr_buf[MAC_ADDRESS_PRETTY_BUFFER_SIZE];
+ESP_LOGCONFIG(TAG, "  Address: %s", ble_device_base::format_address_to(addr_buf, this->address_));
+```
+
+To get the six address bytes instead (for an SDK call or a nonce), use
+`ble_device_base::uint64_to_mac_msb_first(address, out)`. `format_address_to()` is available in ESPHome 2027.1.0 and
+later (esphome/esphome#24269).
+
 A listener-only component includes `ble_device_base/ble_device.h`, as above. A consumer that
 calls hub methods (`BLEHub::get_capabilities()`, `request_scan_mode()`) includes
 `ble_device_base/ble_hub_impl.h`, which binds the `BLEHub` alias; `ble_hub.h` is the contract
@@ -317,6 +330,8 @@ GATT client components (the `ble_client` family) remain esp32-only by component 
 Separately, `HubCapabilities::gatt` advertises whether the platform has a `bluetooth_connection`
 GATT backend (esp32 and rp2 today), which is what `bluetooth_proxy` active connections build on.
 
+## BLE client nodes
+
 A component on a BLE client is created, registered as a component and attached to the client in one call:
 
 ```python
@@ -324,3 +339,39 @@ var = await ble_client.new_ble_node_component(config)
 ```
 
 This replaces `cg.new_Pvariable()`, `cg.register_component()` and `ble_client.register_ble_node()`.
+
+In C++, the client (`this->parent_`) looks up a characteristic and writes to it for you.
+`find_char_handle(service, chr, notify)` returns the handle of a discovered characteristic, or 0 when it is missing,
+and logs a warning in that case. Both UUIDs are `ESPBTUUID`s or both are 16-bit numbers. With `notify` set to `true`
+it also registers for notifications through the client's `register_for_notify()`; if that fails it logs a warning and
+still returns the handle. `write_char(handle, data, len)` queues a write without response (pass
+`ESP_GATT_WRITE_TYPE_RSP` as a fourth argument for a write with response). It returns `false`, with one warning
+logged, for handle 0 (a failed lookup) or when the stack refuses the write, so no check of the handle is needed first:
+
+```cpp
+// Before, in gattc_event_handler()
+auto *chr = this->parent_->get_characteristic(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID);
+if (chr == nullptr) {
+  ESP_LOGW(TAG, "[%s] No control service found at device, not an Anova..?", LOG_STR_ARG(this->get_log_name()));
+  break;
+}
+this->char_handle_ = chr->handle;
+auto status = esp_ble_gattc_register_for_notify(this->parent_->get_gattc_if(), this->parent_->get_remote_bda(),
+                                                chr->handle);
+if (status)
+  ESP_LOGW(TAG, "esp_ble_gattc_register_for_notify failed, status=%d", status);
+
+// Before, in write_request_()
+auto status = esp_ble_gattc_write_char(this->parent_->get_gattc_if(), this->parent_->get_conn_id(),
+                                       this->char_handle_, pkt->length, pkt->data, ESP_GATT_WRITE_TYPE_NO_RSP,
+                                       ESP_GATT_AUTH_REQ_NONE);
+if (status)
+  ESP_LOGW(TAG, "[%s] esp_ble_gattc_write_char failed, status=%d", this->parent_->address_str(), status);
+
+// After
+this->char_handle_ = this->parent_->find_char_handle(ANOVA_SERVICE_UUID, ANOVA_CHARACTERISTIC_UUID, true);
+// ...
+this->parent_->write_char(this->char_handle_, pkt->data, pkt->length);
+```
+
+`write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23901).

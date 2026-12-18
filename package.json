@@ -15,8 +15,9 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,astro,css}\""
   },
   "dependencies": {
+    "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/starlight": "^0.43.3",
-    "astro": "^6.4.4",
+    "astro": "^7.5.2",
     "astro-mermaid": "^2.2.2",
     "mermaid": "^11.15.0",
     "remark-github-blockquote-alert": "^2.1.1",

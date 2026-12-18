@@ -424,11 +424,12 @@ parent->add_connect_state_callback(
 parent->add_connect_state_callback(bind_method<&MyComponent::on_connect_state_>(this));
 ```
 
-It is one pointer, so every `Callback` and callback manager stores it without the heap, and it compiles to the same code
-as the lambda. Arguments are forwarded, so a handler that takes a reference gets the caller's object. The handler may be
-`protected`, since `&MyComponent::on_connect_state_` is written inside the class. When the handler ignores the
-arguments, a generic lambda is shorter: `[this](auto &&...) { this->update(); }`. `bind_method` is available in
-ESPHome 2027.1.0 and later (esphome/esphome#24454).
+It is one pointer, so a `Callback` stores it inline instead of on the heap, and it compiles to the same code as the
+lambda. A callback manager still allocates its own list when callbacks are added. The handler gets each argument the way
+the callback's signature passes it: a reference in the signature gives it the caller's object, a value gives it a copy.
+The handler may be `protected`, since `&MyComponent::on_connect_state_` is written inside the class. When the handler
+ignores the arguments, a generic lambda is shorter: `[this](auto &&...) { this->update(); }`. `bind_method` is available
+in ESPHome 2027.1.0 and later (esphome/esphome#24454).
 
 #### Single callback slots
 

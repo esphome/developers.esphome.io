@@ -438,6 +438,35 @@ constructor, which would cost flash for every slot. For registrations that take 
 `CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome 2027.1.0 and
 later (esphome/esphome#23953).
 
+#### Callbacks that are freed
+
+`Callback<void(Args...)>` from `esphome/core/helpers.h` is two words. `Callback::create()` stores a callable that is at
+most one pointer, trivially copyable and not `mutable` (a `[this]` lambda) inside the `Callback` itself, and copies
+anything larger to the heap, where it stays for the life of the device. That is right for a callback registered once
+in `setup()`, but a callback made per operation (one per send, request or transfer) must be freed when the operation
+ends.
+
+Such an owner makes the callback with `create_boxed()` when it does not fit inline, and calls `free_if_boxed()` when it
+is done. `free_if_boxed()` frees the heap copy and leaves the `Callback` unset; for an inline or unset callback it does
+nothing, so the owner needs no flag of its own. `is_boxed()` tells the two apart.
+
+```cpp
+// In the owner
+template<typename F> void send(const uint8_t *data, size_t len, F &&callback) {
+  using Cb = Callback<void(bool)>;
+  auto cb = Cb::fits_inline<F>() ? Cb::create(std::forward<F>(callback)) : Cb::create_boxed(std::forward<F>(callback));
+  this->queue_(data, len, cb);
+}
+
+// When the operation completes
+packet->callback.call(success);
+packet->callback.free_if_boxed();
+```
+
+A per-operation callback that boxes allocates on every operation, so callers should capture only `this` and keep the
+rest of their state in members. `is_boxed()` and `free_if_boxed()` are available in ESPHome 2027.1.0 and later
+(esphome/esphome#24307); `free_boxed()` frees without unsetting and is kept for older code.
+
 #### Constant data in flash on the ESP8266
 
 On the ESP8266, `const` tables and string literals live in RAM unless they are marked `PROGMEM`; the other platforms

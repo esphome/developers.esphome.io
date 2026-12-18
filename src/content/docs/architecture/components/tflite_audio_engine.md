@@ -3,8 +3,8 @@ title: "TFLite Audio Engine"
 ---
 
 `tflite_audio_engine` captures audio from one microphone, turns it into spectrogram features on a task of its own and
-hands each slice to the components that listen. The features are those `micro_wake_word` models are trained on: 40 per
-slice, as `int8`, from a 30 ms window.
+hands each slice to the components that listen. The features are the ones `micro_wake_word` models are trained on:
+40 per slice, as `int8`, from a 30 ms window.
 
 It has no YAML of its own. A component creates the engine and implements `AudioConsumer`.
 
@@ -49,6 +49,6 @@ A consumer implements five methods of `AudioConsumer`:
 `service()` sets `loaded` to true after a load, so the engine drops the audio that piled up meanwhile. The task ends
 when no consumer needs it. It pauses itself during an OTA update.
 
-State that both the main loop and the task use must be atomic.
+Any state that the main loop and the task both access must be stored in atomic variables.
 
 It is available in ESPHome 2027.1.0 and later (esphome/esphome#24317).

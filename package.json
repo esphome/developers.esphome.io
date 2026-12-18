@@ -15,13 +15,14 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,astro,css}\""
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.39.3",
-    "astro": "^6.4.4",
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/starlight": "^0.43.3",
+    "astro": "^7.5.2",
     "astro-mermaid": "^2.2.2",
     "mermaid": "^11.15.0",
     "remark-github-blockquote-alert": "^2.1.1",
     "sharp": "^0.35.6",
-    "starlight-blog": "^0.26.1"
+    "starlight-blog": "^0.31.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

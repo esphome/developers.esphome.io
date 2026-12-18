@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import starlightBlog from "starlight-blog";
 import mermaid from "astro-mermaid";
+import { unified } from "@astrojs/markdown-remark";
 import { remarkAlert } from "remark-github-blockquote-alert";
 import { authors } from "./src/authors.mjs";
 
@@ -10,7 +11,7 @@ import { authors } from "./src/authors.mjs";
 export default defineConfig({
   site: "https://developers.esphome.io",
   markdown: {
-    remarkPlugins: [remarkAlert],
+    processor: unified({ remarkPlugins: [remarkAlert] }),
   },
   integrations: [
     mermaid({

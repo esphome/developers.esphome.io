@@ -301,6 +301,28 @@ In Python, declare the codegen class with `BLEHub` as a parent so `use_id(BLEHub
 MyTracker = my_ns.class_("MyTracker", ble_device_base.BLEHub, cg.Component)
 ```
 
+## ESP32 scan duplicate filter
+
+The ESP32, ESP32-C3 and ESP32-S3 controllers can drop advertisements they have already reported
+(`scan_duplicate` in `esp_ble_scan_params_t`). ESPHome never turns this on, so `esp32_ble` sets the
+filter's cache to its smallest size, 10 devices, which saves about 1 KB of RAM.
+
+A component that starts a scan with duplicate filtering on asks for the cache size it needs from
+`to_code`. When several components ask, the largest request wins.
+
+```python
+from esphome.components import esp32_ble
+
+
+async def to_code(config):
+    esp32_ble.request_scan_duplicate_cache_size(100)
+```
+
+A request raises an error once the size is written, which happens after every component's `to_code` has run.
+A user's `CONFIG_BT_CTRL_SCAN_DUPL_CACHE_SIZE`
+(C3/S3) or `CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE` (ESP32) in `sdkconfig_options` overrides any request.
+`request_scan_duplicate_cache_size()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24504).
+
 ## Migrating from the esp32-only API
 
 Before `ble_device_base`, the shared BLE types lived in `esp32_ble_tracker`. External components

@@ -17,6 +17,11 @@ export default defineConfig({
     mermaid({
       theme: "default",
       autoTheme: true,
+      mermaidConfig: {
+        layout: "dagre",
+        look: "classic",
+        state: { wrappingWidth: 200, minNodeWidth: 0 },
+      },
     }),
     starlight({
       title: "ESPHome Developer Documentation",

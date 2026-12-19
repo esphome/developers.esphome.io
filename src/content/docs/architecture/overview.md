@@ -188,6 +188,59 @@ size = MyComponent.static_("frame_size")(config[CONF_MODEL])
 buffer = cg.static_buffer(config[CONF_ID], cg.uint8, size, align=4)
 ```
 
+### Word-only buffers
+
+The original ESP32 keeps its spare instruction RAM (IRAM) in a separate bank. A normal `malloc()` never uses it,
+because that memory allows only aligned 32-bit loads and stores: an 8-bit or 16-bit access crashes with
+`LoadStoreError`. On a typical build 23 KB to 53 KB of it is unused. A buffer that the code only ever reads and writes
+one whole 32-bit word at a time can live there and leave that much DRAM free. The other ESP32 variants share one RAM
+pool for code and data, so their spare IRAM is already normal heap.
+
+`cg.word_only_buffer(owner, words)` returns a `uint32_t *` buffer of `words` words, all zero. On the original ESP32 it
+comes from the 32-bit-only IRAM heap, or from internal DRAM when that heap is full. On every other target it is the
+same static buffer that `cg.static_buffer(owner, cg.uint32, words)` gives. With `psram=True`, a build with PSRAM enabled
+gets a PSRAM buffer instead, as with `cg.static_buffer()`:
+
+```python
+buffer = cg.word_only_buffer(config[CONF_ID], words)
+cg.add(var.set_buffer(buffer))
+```
+
+On the original ESP32 the buffer is allocated at run time, so it is `nullptr` if internal RAM is full. Check it in
+`setup()` and mark the component failed. `cg.word_only_heap_used(psram=...)` tells the Python side which of the two
+it picked.
+
+In C++, `word_only_alloc<T>(count)` and `word_only_calloc(words)` (`esphome/core/word_access.h`) allocate the same
+memory directly: `count` zeroed `uint32_t` or pointer elements, from the 32-bit-only IRAM heap first on the original
+ESP32 and with plain `malloc()` elsewhere. They also return `nullptr` when the heap is full. Release the memory with
+`free()`.
+
+```cpp
+#include "esphome/core/word_access.h"
+
+void MyComponent::setup() {
+  this->slots_ = word_only_alloc<Item *>(SLOT_COUNT);
+  if (this->slots_ == nullptr) {
+    this->mark_failed();
+    return;
+  }
+}
+```
+
+Code may access a word-only buffer only through these helpers, or as whole `uint32_t` values and pointers:
+
+- `word_load(ptr)` and `word_store(ptr, value)` read and write one 32-bit word. The access is volatile, so the compiler
+  can never split it into smaller accesses or merge it with others.
+- `word_copy_out(dst, src, words)` copies whole words out of the buffer into ordinary RAM.
+
+```cpp
+word_store(&this->buffer_[i], value);
+uint32_t value = word_load(&this->buffer_[i]);
+```
+
+Never use `memcpy()`, `memset()`, string functions or a byte pointer on the buffer, because they may access single
+bytes. Never hand it to DMA, and never pass it to SDK or library code, which may read it byte by byte.
+
 ### Static lists
 
 A list of objects whose count codegen knows (one entry per configured sensor, valve or address) is a

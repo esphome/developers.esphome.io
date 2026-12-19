@@ -41,8 +41,9 @@ class MeterReader : public Component {
 };
 ```
 
-`recognize()` modifies the image in place, so pass a buffer that the consumer owns. Pixels above `threshold_level`
-(default `128`) become `255` and the rest become `0`, so bright digits on a dark background are expected.
+`recognize()` modifies the image in place, so pass a buffer that the consumer owns. Pixels above the level set with
+`set_threshold_level()` (default `128`) become `255` and the rest become `0`, so bright digits on a dark background
+are expected.
 
 ## The result
 
@@ -53,10 +54,10 @@ class MeterReader : public Component {
 | `expected` | The digit count passed to `recognize()`. |
 | `unknown` | Runs whose lit segments matched no digit. |
 | `confidence` | Mean segment decision margin, 0 (at the boundary) to 1 (decisive). |
-| `overflow` | Set when the digits do not fit in the 32-bit `value`; nothing is accumulated. |
+| `overflow` | Set when the digits do not fit in the 32-bit `value`. `value` keeps the leading digits that fit. |
 
-`complete()` is true when `digits == expected`, `unknown == 0` and `overflow` is false, so extra runs on a misaligned
-crop make it false instead of publishing a shifted reading.
+`complete()` is true when `digits == expected`, at least one digit was found, `unknown == 0` and `overflow` is false,
+so extra runs on a misaligned crop make it false instead of publishing a shifted reading.
 
 ## The recognition steps
 
@@ -65,13 +66,19 @@ crop make it false instead of publishing a shifted reading.
 3. Group consecutive columns with more lit pixels than `height / 40` (rounded down, at least 1) into
    digit runs. Runs narrower than `height / 30` pixels (rounded down, at least 2), or whose tallest
    column has fewer than `height / 3` (rounded down) lit pixels, are ignored as noise or marks such
-   as decimal points and signs.
-4. Sample seven segment positions per run, each through a 3x3 window. The side probes use the strongest column of the
-   left and right half, so the vertical strokes can sit at the run edges or inset.
+   as decimal points and signs. The exception is a horizontal stroke: a low run at least `height / 5` wide
+   (rounded down) is joined to the run next to it, on either side, when the gap between them is at most
+   `height / 12` (rounded down). This keeps a digit whose horizontal and vertical strokes do not touch in one
+   piece, and the joined run is kept even though its parts alone would be ignored.
+4. Sample seven segment positions per run, each through a 3x3 window. The probes are placed from the digit itself, so
+   a crop may be tight or loose: vertically between its first and last lit row, with the top and bottom probes at the
+   centre of those horizontal strokes, and the side probes on the strongest column of the left and right half, so the
+   vertical strokes can sit at the run edges or inset.
 5. Look the resulting seven-bit mask up in the digit table.
 
-A run narrower than a third of the image height is a single bar. The fixed probes cannot separate the left and right
-side of such a digit, so it is read as a `1` when both of its halves are lit.
+A run narrower than a third of the image height is a single bar. The probes cannot separate the left and right side of
+such a digit, so it is read as a `1` when both of its halves, probed at a third and two thirds of the bar's own
+height, are lit.
 
 ## Memory
 

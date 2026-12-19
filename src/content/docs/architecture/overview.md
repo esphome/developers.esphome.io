@@ -270,8 +270,8 @@ The ESP8266 differs in these ways:
   log in `dump_config()`.
 
 Code must access the buffer only as whole 32-bit words, on every path, because the same code runs whether the buffer
-is in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; they are volatile 32-bit
-accesses that the compiler can never split into smaller ones. Never use `memcpy()`, `memset()`, string functions or a
+is in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; each is a single 32-bit
+`l32i` or `s32i` that the compiler can never split into smaller accesses. Never use `memcpy()`, `memset()`, string functions or a
 byte pointer on the buffer, never hand it to DMA, and never pass it to SDK or library code that may read it byte by
 byte.
 

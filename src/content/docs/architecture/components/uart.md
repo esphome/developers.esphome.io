@@ -224,10 +224,12 @@ if (n != 0) {
 It returns `size_t`, so `std::min` with a `size_t` length works as shown. What it returns:
 
 - Where the driver reports its TX room, `available_for_write()`; 0 means the TX buffer is full.
-- Otherwise, the whole bytes the line sent at 10 bits per byte (8N1) since `last_write_us`, at most those of one loop
-  interval plus one. `paced_write_done()`, called right after the write, stores in `last_write_us` when the write
-  returned, less the part of a byte the line sent after its last whole byte, so that part counts for the next write.
-- Never less than one byte. At a low baud rate a loop that wakes often can therefore still get ahead of the line.
+- Otherwise, the whole bytes the line sent since `last_write_us`, at most those of one loop interval plus one. A byte
+  takes as many bits as the UART is set to: start bit, data bits, parity bit if there is one, and stop bits, so 10 at
+  8N1. Until a whole byte has gone out, the result is 0. `paced_write_done()`, called right after the write, stores in
+  `last_write_us` when the write returned, less the part of a byte the line sent after its last whole byte, so that
+  part counts for the next write.
+- Without a baud rate there is no line time to pace by, so one byte per call.
 
 `uart_tcp` uses it.
 

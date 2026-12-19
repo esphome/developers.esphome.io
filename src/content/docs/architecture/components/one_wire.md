@@ -71,7 +71,11 @@ struct Transaction {
   bool is_pending() const;
 };
 
-virtual bool OneWireBus::submit(Transaction *transaction);
+class OneWireBus {
+ public:
+  virtual bool submit(Transaction *transaction);
+  // ...
+};
 ```
 
 A transaction is reset, ROM selection, `write_data`, then `read_data`, with nothing else on the bus in between.
@@ -99,7 +103,17 @@ one_wire::Transaction transaction_{
     .read_data = this->scratch_pad_, .on_done = on_transaction_done, .context = this, .write_len = 1};
 
 // dallas_temp.cpp
+void DallasTemperatureSensor::setup() {
+  if (!this->check_address_or_index_())
+    return;
+  this->transaction_.address = this->address_;
+  // ...
+}
+
 void DallasTemperatureSensor::update() {
+  if (this->address_ == 0)
+    return;
+
   if (this->transaction_.is_pending()) {
     ESP_LOGD(TAG, "'%s': skipping a cycle, bus busy", LOG_STR_ARG(this->get_log_name()));
     return;
@@ -113,6 +127,10 @@ void DallasTemperatureSensor::submit_(const uint8_t *command, uint8_t read_len) 
   this->bus_->submit(&this->transaction_);
 }
 ```
+
+`check_address_or_index_()` finds the address when the configuration sets `index`, or neither `address` nor `index`.
+Copy the address into the transaction after this call. With the address left at 0, the bus sends Skip ROM, which
+addresses every device on the bus.
 
 When the conversion step is done, `on_done` schedules the read step with `set_timeout()`. When the read step is done,
 it checks the CRC and publishes.

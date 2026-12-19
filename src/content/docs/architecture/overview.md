@@ -220,7 +220,8 @@ is worth it only when the data really lands in IRAM; when the IRAM is full, the 
 copies buy nothing. `cg.word_only_feature()` turns such a feature on only when the linked firmware has the free IRAM
 for it.
 
-In `to_code`, ask for a define and say how much memory the feature allocates, as `count` blocks of `size` bytes:
+In `to_code`, ask for a define and say how much memory the feature allocates, as `count` blocks of `nbytes` bytes
+each:
 
 ```python
 # USE_MY_COMPONENT_WORD_ONLY_POOL only when 32 blocks of 84 bytes fit in the free IRAM
@@ -229,10 +230,13 @@ cg.word_only_feature("USE_MY_COMPONENT_WORD_ONLY_POOL", 84, count=32)
 cg.word_only_reserve(132, count=2)
 ```
 
-- `cg.word_only_feature(define, size, *, count=1, psram=False)` asks for `define`. Calls for the same define add up.
-- `cg.word_only_reserve(size, *, count=1, psram=False)` counts memory that is always allocated from this heap, so the
-  features are only granted what is left. `cg.word_only_buffer()` counts its buffer this way itself, so its size must
-  be a plain `int`.
+- `cg.word_only_feature(define, nbytes, *, count=1, psram=False)` asks for `define`. Calls for the same define add
+  up.
+- `cg.word_only_reserve(nbytes, *, count=1, psram=False)` counts memory that is always allocated from this heap, so
+  the features are only granted what is left. `cg.word_only_buffer()` counts its buffer this way itself, so its size
+  must be a plain `int` too.
+- `nbytes` and `count` must be plain, non-negative `int` values, worked out in Python. Anything else fails at code
+  generation, on every platform.
 - Pass `psram=True` when the data goes to PSRAM on boards that have it. The feature is then never on when PSRAM is
   enabled.
 
@@ -280,11 +284,12 @@ How the build decides:
   decisions, so it does not repeat this.
 - If the free IRAM cannot be read, every feature is off and the build shows a warning. The build never fails
   because of it.
+- A feature that is off costs nothing: its define is not set, so the gated code is not compiled.
 - In testing mode (CI), the define is always on for the original ESP32 with native ESP-IDF, so CI compiles the gated
   code.
 
 The gated code must run from flash, not from IRAM (no `IRAM_ATTR`), so turning it on does not shrink the free IRAM it
-was granted. The build warns when it does. The build log shows every decision on one line:
+was granted. The build log shows every decision on one line:
 
 ```text
 INFO Word-only IRAM: 23116 B free after code, 712 B reserved, 2048 B margin; USE_ESP32_BLE_WORD_ONLY_EVENTS on (7656 B)

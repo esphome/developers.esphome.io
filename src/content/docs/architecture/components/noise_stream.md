@@ -9,8 +9,8 @@ component calls `noise.require_stream()` from `to_code`, which defines `USE_NOIS
 The session is Noise_NNpsk0_25519_ChaChaPoly_SHA256, the pattern the API uses, with its own prologue, so an API
 peer never completes a stream handshake. Frames use the API wire format: an indicator byte, a 16-bit big endian
 length and the payload. Handshake payloads start with the same status byte, and a responder that fails a handshake
-sends the same reject reasons. A responder logs a wrong key as `wrong encryption key`, and an initiator logs the
-reason it receives, `Handshake MAC failure`.
+sends the same reject reasons. With a wrong key, the responder logs `Handshake failed: wrong encryption key`, and the
+initiator logs the reason it receives: `Peer rejected the handshake: Handshake MAC failure`.
 
 After the handshake, the first encrypted frame in each direction is the Hello. Its plaintext is the version of the
 stream protocol, one byte major and one byte minor; the stream sends 1.0. Like the API's version, it is the stream's
@@ -211,11 +211,13 @@ On the rising edge, read once even if
 always seen by `up()`, which resets the session when it finds the link closed. A component calls `reset()` only
 when it closes the link itself and may reopen it before its next `up()`.
 
+`NoiseStream` is available in ESPHome 2027.1.0 and later (esphome/esphome#20482).
+
 ## Key set at runtime
 
 With `encryption:` and no `key`, `new_stream()` defines `USE_NOISE_STREAM_RUNTIME_KEY` and creates the stream with
 the constructor that takes a preference hash, made from the owner's id, instead of a key. Builds where every stream
-has its key in YAML compile none of this.
+has its key in YAML compile only `load_key()`, which then takes the flash record and returns true.
 
 - `load_key()` from `setup()` reads the saved key and returns whether the stream has one; a
   key from YAML counts. The key is kept in flash and survives a restart. A saved key that has since become the API
@@ -240,7 +242,8 @@ connect and a server does not listen, and turns it on once a key is saved:
 ```cpp
 void setup() override {
   this->link_.begin(TAG);
-#ifdef USE_NOISE_STREAM_RUNTIME_KEY
+#ifdef USE_NOISE_STREAM
+  // Every stream calls load_key(), also with a key from YAML. Then it returns true, so the loop stays on.
   if (this->noise_ != nullptr && !this->noise_->load_key()) {
     this->disable_loop();
   }
@@ -261,3 +264,5 @@ that define. `register_set_key_action()` needs no condition: registering an acti
 contains a call to `set_encryption_key()` only when its configuration uses the action. `final_validate_stream_key()`
 accepts the action only on an entry with `encryption:` and no `key`, and `new_stream()` defines
 `USE_NOISE_STREAM_RUNTIME_KEY` for such an entry, so the method exists wherever it is called.
+
+The key set at runtime is available in ESPHome 2027.1.0 and later (esphome/esphome#20508).

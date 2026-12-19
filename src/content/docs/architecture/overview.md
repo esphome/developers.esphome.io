@@ -231,7 +231,8 @@ Code may access a word-only buffer only through these helpers, or as whole `uint
 
 - `word_load(ptr)` and `word_store(ptr, value)` read and write one 32-bit word. The access is volatile, so the compiler
   can never split it into smaller accesses or merge it with others.
-- `word_copy_out(dst, src, words)` copies whole words out of the buffer into ordinary RAM.
+- `word_copy(dst, src, words)` copies whole words in either direction between the buffer and ordinary RAM, which may
+  hold any type but must be aligned to 4 bytes.
 
 ```cpp
 word_store(&this->buffer_[i], value);

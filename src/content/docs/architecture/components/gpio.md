@@ -106,8 +106,11 @@ bool line_high = this->isr_pin_.open_drain_read();
 
 `setup_open_drain(true)` requests an internal pull-up and starts with the pin released. It returns `false` when the
 requested configuration is unavailable; a bus with an external resistor can retry with `setup_open_drain(false)` and
-warn the user that an external pull-up is required. A failed setup does not drive the line. The operations use
-**physical** levels, regardless of the pin's `inverted` setting: `open_drain_read()` is `true` when the line is high.
+warn the user that an external pull-up is required. A failed setup does not drive the line.
+
+Open drain operations always use **physical** levels, and so only non-inverted pins are permitted when calling
+`setup_open_drain()`. `open_drain_read()` is `true` when the pin is high.
+
 Do not call the pin's usual `setup()` or `pin_mode()` after open-drain setup. Backends differ in how they release the
 line, so check timing on the target platform before using these methods in strict bus slots.
 

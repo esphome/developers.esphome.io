@@ -98,7 +98,7 @@ void MyReceiver::loop() {
 ```
 
 When the receiver reports that it has no fix, either keep the last position (`nmea` does, like `gps` did) or clear
-the bits of position, speed, course and accuracy from `valid` so the sensors show no value (`ubx` does).
+the bits of position, altitude, speed, course and accuracy from `valid` so the sensors show no value (`ubx` does).
 
 `publish_fix_()` also stamps the age of each `updated` field for `get_age()`, so set `updated` before calling it.
 `GeolocationComponent::update()` publishes the latest `data_` to the sensors. If your platform overrides `update()`,

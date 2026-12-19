@@ -211,6 +211,85 @@ The storage is named like a static buffer, so `esphome analyze-memory` counts it
 empty span and no storage. A list that only ever exists once per configuration can instead be a `StaticVector<T, N>`
 sized by a codegen define.
 
+### Features that need spare IRAM
+
+On the original ESP32, the instruction RAM (IRAM) left after the code is a heap that allows only aligned 32-bit access.
+`word_only_alloc()` and `word_only_calloc()` (`esphome/core/word_access.h`) take memory from it first, and from DRAM
+when it is full. Some data can move there only with extra code that copies it in and out a word at a time. That code
+is worth it only when the data really lands in IRAM; when the IRAM is full, the data ends up in DRAM anyway and the
+copies buy nothing. `cg.word_only_feature()` turns such a feature on only when the linked firmware has the free IRAM
+for it.
+
+In `to_code`, ask for a define and say how much memory the feature allocates, as `count` blocks of `size` bytes:
+
+```python
+# USE_MY_COMPONENT_WORD_ONLY_POOL only when 32 blocks of 84 bytes fit in the free IRAM
+cg.word_only_feature("USE_MY_COMPONENT_WORD_ONLY_POOL", 84, count=32)
+# Memory the component always takes from the same heap, whatever the decision
+cg.word_only_reserve(132, count=2)
+```
+
+- `cg.word_only_feature(define, size, *, count=1, psram=False)` asks for `define`. Calls for the same define add up.
+- `cg.word_only_reserve(size, *, count=1, psram=False)` counts memory that is always allocated from this heap, so the
+  features are only granted what is left. `cg.word_only_buffer()` counts its buffer this way itself, so its size must
+  be a plain `int`.
+- Pass `psram=True` when the data goes to PSRAM on boards that have it. The feature is then never on when PSRAM is
+  enabled.
+
+On the C++ side, include `esphome/core/word_only_features.h` and test the define. The gated code copies its data
+with `word_copy_in(dst, src, words)` and `word_copy_out(dst, src, words)`. They copy whole words between the word-only
+memory and ordinary RAM, which may hold any type but must be aligned to 4 bytes:
+
+```cpp
+#include "esphome/core/word_only_features.h"
+#ifdef USE_MY_COMPONENT_WORD_ONLY_POOL
+#include "esphome/core/word_access.h"
+#endif
+
+struct alignas(4) Event {
+  static constexpr size_t WORDS = 21;  // 84 bytes
+  uint8_t data[84];
+};
+
+#ifdef USE_MY_COMPONENT_WORD_ONLY_POOL
+  void *stored = word_only_calloc(Event::WORDS);  // nullptr if the heap is full, check it
+  word_copy_in(stored, &event, Event::WORDS);
+  // ... later, on the main loop
+  word_copy_out(&event, stored, Event::WORDS);
+  free(stored);
+#else
+  // the ordinary path, with the data in DRAM
+#endif
+```
+
+Code may access the word-only memory only through these helpers or as whole `uint32_t` values and pointers. Never use
+`memcpy()`, `memset()`, string functions or a byte pointer on it, never hand it to DMA, and never pass it to SDK or
+library code. Add the define to `esphome/core/defines.h` too, so static analysis compiles the gated code.
+
+How the build decides:
+
+- It applies only to native ESP-IDF builds for the original ESP32. On other variants and other platforms, and in
+  PlatformIO builds, the define is never set.
+- After linking, the build reads the free IRAM from the firmware file. The reserved memory and a 2 KB margin for the
+  heap's own data come first. Then each feature is turned on, in the order it was requested, if it still fits. A
+  feature that does not fit is off, and a later, smaller one can still be on.
+- Each block counts its size rounded up to whole words (at least 12 bytes), plus 4 bytes of heap header, plus 12 more
+  when heap poisoning is enabled.
+- When a decision differs from the one the code was compiled with, the build rewrites the header and runs again.
+  Only the files that include `word_only_features.h` are compiled again. The next build starts from the stored
+  decisions, so it does not repeat this.
+- If the free IRAM cannot be read, every feature is off and the build shows a warning. The build never fails
+  because of it.
+- In testing mode (CI), the define is always on for the original ESP32 with native ESP-IDF, so CI compiles the gated
+  code.
+
+The gated code must run from flash, not from IRAM (no `IRAM_ATTR`), so turning it on does not shrink the free IRAM it
+was granted. The build warns when it does. The build log shows every decision on one line:
+
+```text
+INFO Word-only IRAM: 23116 B free after code, 712 B reserved, 2048 B margin; USE_ESP32_BLE_WORD_ONLY_EVENTS on (7656 B)
+```
+
 ## Runtime
 
 At this point, the Python part of the codebase has completed its work. Let's move on and discuss the C++ part of

@@ -82,3 +82,55 @@ As mentioned in the [codebase standards](/contributing/code/#c), all components/
 
 Finally, the component implements the usual set of methods [as described here](/architecture/components/index#common-methods). This is all
 that's required for our minimal SPI component!
+
+## Reading and writing registers
+
+Most SPI chips are read and written through registers: chip select goes low, a header byte names the register, the data
+follows, and chip select goes high. `SPIDevice` does this in one call, inside one chip select window, so the driver
+does not call `enable()` or `disable()` around it:
+
+| Helper | What it sends |
+| --- | --- |
+| `read_register(address)` | the address, then returns one byte |
+| `read_registers(address, data, length)` | the address, then reads `length` bytes into `data` |
+| `write_register(address, value)` | the address and one byte |
+| `write_registers(address, data, length)` | the address and `length` bytes (a burst write) |
+
+`address` is one byte, or a brace list of header bytes for chips that send a command or a 16-bit address first (see
+below).
+
+The address byte is sent as given, so the driver adds its chip's read or write bit itself: `reg | 0x80` is a read on
+most sensors but a write on Semtech radios and Maxim converters. Keep the bit in one place by calling the helpers from
+one small wrapper per access type:
+
+```cpp
+// Before
+uint8_t SX127x::read_register_(uint8_t reg) {
+  this->enable();
+  this->write_byte(reg & 0x7F);
+  uint8_t value = this->read_byte();
+  this->disable();
+  return value;
+}
+
+// After
+uint8_t SX127x::read_register_(uint8_t reg) { return this->read_register(reg & 0x7F); }
+void SX127x::write_register_(uint8_t reg, uint8_t value) { this->write_register(reg | 0x80, value); }
+```
+
+Chips that put a command byte before the address, or use 16-bit addresses, pass the whole header as a list:
+
+```cpp
+// MCP2515: instruction, then register
+uint8_t value = this->read_register({INSTRUCTION_READ, reg});
+this->write_registers({INSTRUCTION_WRITE, reg}, values, count);
+// MCP2515 bit modify: instruction, register and mask, then the new bits
+this->write_register({INSTRUCTION_BITMOD, reg, mask}, data);
+```
+
+The SPI `write_registers()` is a burst write into consecutive registers (or repeatedly into a FIFO register); it is not
+the [I2C `write_registers()`](/architecture/components/i2c#writing-a-list-of-registers), which takes a table of
+register and value pairs. Chips that need a delay or a pin change inside the selected window, or that wait for a BUSY
+pin after chip select goes low, keep their own `enable()` and `disable()` code.
+
+These helpers are available in ESPHome 2026.12.0 and later ([esphome/esphome#23537](https://github.com/esphome/esphome/pull/23537)).

@@ -229,8 +229,8 @@ void MyComponent::setup() {
 
 Code may access a word-only buffer only through these helpers, or as whole `uint32_t` values and pointers:
 
-- `word_load(ptr)` and `word_store(ptr, value)` read and write one 32-bit word. The access is volatile, so the compiler
-  can never split it into smaller accesses or merge it with others.
+- `word_load(ptr)` and `word_store(ptr, value)` read and write one 32-bit word. On Xtensa each is a single `l32i` or
+  `s32i` in inline assembly, so the compiler can never split it into smaller accesses or merge it with others.
 - `word_copy(dst, src, words)` copies whole words in either direction between the buffer and ordinary RAM, which may
   hold any type but must be aligned to 4 bytes.
 

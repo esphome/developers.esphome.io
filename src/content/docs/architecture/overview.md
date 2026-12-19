@@ -259,6 +259,39 @@ therefore needs no locks or revalidation against an entity changing under a pend
 from a callback that runs inside `perform()`. The one exception: a call that stores an index into options a runtime
 setter can replace (such as `Fan::set_supported_preset_modes()`) checks that index before `perform()` applies it.
 
+### Queue slots in word-only memory
+
+`LockFreeQueue<T, SIZE>` and `EventPool<T, SIZE>` (`esphome/core/lock_free_queue.h` and `esphome/core/event_pool.h`)
+pass pointers from another task or a callback to the main loop. Their slot array normally sits inside the object. With
+the third template parameter, `HEAP_SLOTS`, set to `true`, the slots are kept in a `word_only_alloc()` buffer
+instead. On the original ESP32 that buffer comes from the spare instruction RAM (IRAM), which allows only aligned
+32-bit access and which a normal `malloc()` never uses, so the slots stop using DRAM. Elsewhere it is a normal heap
+buffer. The slots only ever hold whole pointers, so they are safe in that memory; the indices and the drop counter
+stay in the object.
+
+```cpp
+// Slots inside the object, as before (the default)
+LockFreeQueue<Event, 32> queue_;
+// Slots in a word-only heap buffer
+LockFreeQueue<Event, 32, true> queue_;
+EventPool<Event, 31, true> pool_;  // its free list keeps its slots there too
+```
+
+The buffer is allocated when the queue or pool is constructed, and it can fail. `slot_storage()` returns the slot
+array, or `nullptr` if the allocation failed; the queue or pool must not be used then. Check it in `setup()`:
+
+```cpp
+void MyComponent::setup() {
+  if (this->queue_.slot_storage() == nullptr || this->pool_.slot_storage() == nullptr) {
+    this->mark_failed();
+    return;
+  }
+}
+```
+
+`EventPool::warm()` also returns `false` in that case. The default, `HEAP_SLOTS = false`, compiles to the same code as
+before. `NotifyingLockFreeQueue` does not take the parameter.
+
 ## Further reading
 
 If you are preparing your code for [integration into ESPHome](/contributing/submitting-your-work), you'll need to

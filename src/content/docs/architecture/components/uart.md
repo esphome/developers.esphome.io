@@ -140,7 +140,7 @@ It is available in ESPHome 2027.1.0 and later (esphome/esphome#23985).
 A UART that drops what is written to it, such as a tap that only listens, passes its id to
 `uart.mark_receive_only(uart_id)`. `final_validate_device_schema()` then rejects a device on it that passes
 `require_tx=True`; devices that only receive are not affected. Call it from `CONFIG_SCHEMA`, like `inherit_settings()`.
-It is a plain function, not a coroutine.
+It is a plain function, not a coroutine. It is available in ESPHome 2027.1.0 and later (esphome/esphome#22451).
 
 ## C++
 

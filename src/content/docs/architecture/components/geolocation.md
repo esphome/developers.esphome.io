@@ -115,8 +115,10 @@ Code that needs every new solution as it arrives (the time source is one) adds a
 `DATA_PUBLISHER`. Both are a [`cg.HubFunction`](/architecture/components/index#entities-the-hub-publishes-to) with a `const GeolocationData &` parameter:
 
 ```python
+import esphome.codegen as cg
 from esphome.automation import parent_ref
 from esphome.components.geolocation import CONF_GEOLOCATION_ID, FIX, FIX_PUBLISHER
+from esphome.const import CONF_ID
 
 
 async def to_code(config):

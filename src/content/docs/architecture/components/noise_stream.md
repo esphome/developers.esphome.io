@@ -9,8 +9,8 @@ component calls `noise.require_stream()` from `to_code`, which defines `USE_NOIS
 The session is Noise_NNpsk0_25519_ChaChaPoly_SHA256, the pattern the API uses, with its own prologue, so an API
 peer never completes a stream handshake. Frames use the API wire format: an indicator byte, a 16-bit big endian
 length and the payload. Handshake payloads start with the same status byte, and a responder that fails a handshake
-sends the same reject reasons. A responder logs a wrong key as `wrong encryption key`, and an initiator logs the
-reason it receives, `Handshake MAC failure`.
+sends the same reject reasons. With a wrong key, the responder logs `Handshake failed: wrong encryption key`, and the
+initiator logs the reason it receives: `Peer rejected the handshake: Handshake MAC failure`.
 
 After the handshake, the first encrypted frame in each direction is the Hello. Its plaintext is the version of the
 stream protocol, one byte major and one byte minor; the stream sends 1.0. Like the API's version, it is the stream's
@@ -195,3 +195,5 @@ On the rising edge, read once even if
 `link_.ready()` is false. `flush()` sends nothing before the session is up, so a drop during the handshake is
 always seen by `up()`, which resets the session when it finds the link closed. A component calls `reset()` only
 when it closes the link itself and may reopen it before its next `up()`.
+
+`NoiseStream` is available in ESPHome 2027.1.0 and later (esphome/esphome#20482).

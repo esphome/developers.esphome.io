@@ -262,35 +262,46 @@ setter can replace (such as `Fan::set_supported_preset_modes()`) checks that ind
 ### Queue slots in word-only memory
 
 `LockFreeQueue<T, SIZE>` and `EventPool<T, SIZE>` (`esphome/core/lock_free_queue.h` and `esphome/core/event_pool.h`)
-pass pointers from another task or a callback to the main loop. Their slot array normally sits inside the object. With
-the third template parameter, `HEAP_SLOTS`, set to `true`, the slots are kept in a `word_only_alloc()` buffer
-instead. On the original ESP32 that buffer comes from the spare instruction RAM (IRAM), which allows only aligned
-32-bit access and which a normal `malloc()` never uses, so the slots stop using DRAM. Elsewhere it is a normal heap
+pass pointers from another task or a callback to the main loop. On the original ESP32, the spare instruction RAM
+(IRAM) allows only aligned 32-bit access and a normal `malloc()` never uses it. Both classes can keep their memory
+there through `word_only_alloc()`, so it stops using DRAM. On other targets the same memory is a normal heap buffer.
+
+For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves to a word-only
 buffer. The slots only ever hold whole pointers, so they are safe in that memory; the indices and the drop counter
-stay in the object.
+stay in the object. `NotifyingLockFreeQueue` does not take the parameter.
+
+For a pool, the third template parameter is an `EventPoolStorage`:
+
+- `EventPoolStorage::EVENT_POOL_STORAGE_INLINE` (the default) keeps the free list slots inside the pool and the
+  objects in internal RAM, as before.
+- `EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to a word-only buffer. The objects stay in
+  internal RAM.
+- `EVENT_POOL_STORAGE_WORD_ONLY` also takes every object from the word-only heap. `T` must then be a trivial type
+  whose size is a whole number of 32-bit words and whose alignment is at most 4 bytes. The pool zeroes each object a word at a time and never constructs it,
+  destroys it or calls its `release()`. Code may access an object only with `word_load()` and `word_store()`, or
+  copy it in and out of ordinary RAM with `word_copy_in()` and `word_copy_out()` (`esphome/core/word_access.h`).
 
 ```cpp
 // Slots inside the object, as before (the default)
 LockFreeQueue<Event, 32> queue_;
-// Slots in a word-only heap buffer
+// Slots in a word-only buffer
 LockFreeQueue<Event, 32, true> queue_;
-EventPool<Event, 31, true> pool_;  // its free list keeps its slots there too
+EventPool<Event, 31, EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS> pool_;
 ```
 
-The buffer is allocated when the queue or pool is constructed, and it can fail. `slot_storage()` returns the slot
-array, or `nullptr` if the allocation failed; the queue or pool must not be used then. Check it in `setup()`:
+The slot array is allocated when the queue or pool is constructed, and that can fail. `slots_allocated()` returns
+`false` then, and the queue or pool must not be used. Check it in `setup()`:
 
 ```cpp
 void MyComponent::setup() {
-  if (this->queue_.slot_storage() == nullptr || this->pool_.slot_storage() == nullptr) {
+  if (!this->queue_.slots_allocated() || !this->pool_.slots_allocated()) {
     this->mark_failed();
     return;
   }
 }
 ```
 
-`EventPool::warm()` also returns `false` in that case. The default, `HEAP_SLOTS = false`, compiles to the same code as
-before. `NotifyingLockFreeQueue` does not take the parameter.
+`EventPool::warm()` also returns `false` in that case. The defaults compile to the same code as before.
 
 ## Further reading
 

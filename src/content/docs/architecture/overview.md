@@ -259,6 +259,51 @@ therefore needs no locks or revalidation against an entity changing under a pend
 from a callback that runs inside `perform()`. The one exception: a call that stores an index into options a runtime
 setter can replace (such as `Fan::set_supported_preset_modes()`) checks that index before `perform()` applies it.
 
+### Queue slots in word-only memory
+
+`LockFreeQueue<T, SIZE>` and `EventPool<T, SIZE>` (`esphome/core/lock_free_queue.h` and `esphome/core/event_pool.h`)
+pass pointers from another task or a callback to the main loop. On the original ESP32, the spare instruction RAM
+(IRAM) allows only aligned 32-bit access and a normal `malloc()` never uses it. Both classes can keep their memory
+there through `word_only_alloc()`, so it stops using DRAM. On other targets the same memory is a normal heap buffer.
+
+For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves to a word-only
+buffer. The slots only ever hold whole pointers, so they are safe in that memory; the indices and the drop counter
+stay in the object. `NotifyingLockFreeQueue` does not take the parameter.
+
+For a pool, the third template parameter is an `EventPoolStorage`:
+
+- `EventPoolStorage::EVENT_POOL_STORAGE_INLINE` (the default) keeps the free list slots inside the pool and the
+  objects in internal RAM, as before.
+- `EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to a word-only buffer. The objects stay in
+  internal RAM.
+- `EVENT_POOL_STORAGE_WORD_ONLY` also takes every object from the word-only heap. `T` must then be a trivial type whose
+  size is a whole number of 32-bit words and whose alignment is at most 4 bytes. The pool zeroes each object a word at a
+  time and never constructs it, destroys it or calls its `release()`. Code may access an object only with `word_load()`
+  and `word_store()`, or copy it in and out of ordinary RAM with `word_copy_in()` and `word_copy_out()`
+  (`esphome/core/word_access.h`).
+
+```cpp
+// Slots inside the object, as before (the default)
+LockFreeQueue<Event, 32> queue_;
+// Slots in a word-only buffer
+LockFreeQueue<Event, 32, true> queue_;
+EventPool<Event, 31, EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS> pool_;
+```
+
+The slot array is allocated when the queue or pool is constructed, and that can fail. `slots_allocated()` returns
+`false` then, and the queue or pool must not be used. Check it in `setup()`:
+
+```cpp
+void MyComponent::setup() {
+  if (!this->queue_.slots_allocated() || !this->pool_.slots_allocated()) {
+    this->mark_failed();
+    return;
+  }
+}
+```
+
+`EventPool::warm()` also returns `false` in that case. The defaults compile to the same code as before.
+
 ## Further reading
 
 If you are preparing your code for [integration into ESPHome](/contributing/submitting-your-work), you'll need to

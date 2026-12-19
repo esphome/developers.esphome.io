@@ -237,6 +237,38 @@ latest data from your component and publish them with the provided methods.
 
 Finally, your component must have a `dump_config` method that prints the complete user configuration.
 
+### Static data in spare IRAM on the ESP8266
+
+The ESP8266 has spare instruction RAM (IRAM) after the code, 2.6 KB to 4.9 KB on typical builds. Its SDK gives no way
+to allocate it, and it allows only aligned 32-bit loads and stores: an 8-bit or 16-bit access crashes with
+`LoadStoreError`. Static data that the code only ever reads and writes one whole 32-bit word at a time can be placed
+there with `ESPHOME_IRAM_WORD_DATA` (`esphome/core/word_access.h`), which leaves that much DRAM free:
+
+```cpp
+#include "esphome/core/word_access.h"
+
+// In spare IRAM when it fits, in DRAM (.bss) otherwise
+static uint32_t s_buffer[128] ESPHOME_IRAM_WORD_DATA;
+```
+
+- The build first links the data after the IRAM code. When the IRAM overflows, it links again with the data in DRAM,
+  so the build never fails because of it. A build log line starting with `ESP8266 word data:` says whether the data
+  moved to IRAM or stayed in DRAM.
+- The data must be zero-initialized. A non-zero initializer fails to build.
+- The variable is always aligned to 4 bytes. On other platforms, and in PlatformIO builds, the macro only adds that
+  alignment, so the code needs no `#ifdef`.
+
+Code must access the data only as whole 32-bit words, on every path, because the same code runs whether the data
+landed in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; they are volatile
+32-bit accesses that the compiler can never split into smaller ones. Never use `memcpy()`, `memset()`, string
+functions or a byte pointer on the data, never hand it to DMA, and never pass it to SDK or library code, which may
+read it byte by byte.
+
+```cpp
+word_store(&s_buffer[i], value);
+uint32_t value = word_load(&s_buffer[i]);
+```
+
 ### Threading
 
 Almost everything runs only on the main loop, one thing at a time: `setup()`, `loop()`, `update()`, scheduler

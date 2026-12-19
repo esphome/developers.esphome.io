@@ -277,7 +277,7 @@ For a pool, the third template parameter is an `EventPoolStorage`:
 - `EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to a word-only buffer. The objects stay in
   internal RAM.
 - `EVENT_POOL_STORAGE_WORD_ONLY` also takes every object from the word-only heap. `T` must then be a trivial type whose
-  size is a whole number of 32-bit words and whose alignment is 4 bytes. The pool zeroes each object a word at a
+  size is a whole number of 32-bit words and whose alignment is 4 bytes; a type that breaks either rule fails to compile. The pool zeroes each object a word at a
   time and never constructs it, destroys it or calls its `release()`. Code may access an object only with `word_load()`
   and `word_store()`, or copy it in and out of ordinary RAM with `word_copy()` (`esphome/core/word_access.h`).
 

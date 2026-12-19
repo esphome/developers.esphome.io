@@ -237,36 +237,47 @@ latest data from your component and publish them with the provided methods.
 
 Finally, your component must have a `dump_config` method that prints the complete user configuration.
 
-### Static data in spare IRAM on the ESP8266
+### Word-only memory on the ESP8266
 
-The ESP8266 has spare instruction RAM (IRAM) after the code, 2.6 KB to 4.9 KB on typical builds. Its SDK gives no way
+The ESP8266 has spare instruction RAM (IRAM) after the code, usually a few kilobytes. Its SDK gives no way
 to allocate it, and it allows only aligned 32-bit loads and stores: an 8-bit or 16-bit access crashes with
-`LoadStoreError`. Static data that the code only ever reads and writes one whole 32-bit word at a time can be placed
-there with `ESPHOME_IRAM_WORD_DATA` (`esphome/core/word_access.h`), which leaves that much DRAM free:
+`LoadStoreError`. `word_only_calloc(words)` (`esphome/core/word_access.h`) works the same way as on the original ESP32:
+it returns `words` zeroed 32-bit words from the spare IRAM, and from DRAM with `malloc()` when the request does not
+fit. It returns `nullptr` only when DRAM is full too. This works in native and PlatformIO builds.
 
 ```cpp
 #include "esphome/core/word_access.h"
 
-// In spare IRAM when it fits, in DRAM (.bss) otherwise
-static uint32_t s_buffer[128] ESPHOME_IRAM_WORD_DATA;
+void MyComponent::setup() {
+  this->buffer_ = static_cast<uint32_t *>(word_only_calloc(WORDS));
+  if (this->buffer_ == nullptr) {
+    this->mark_failed();
+    return;
+  }
+}
 ```
 
-- The build first links the data after the IRAM code. When the IRAM overflows, it links again with the data in DRAM,
-  so the build never fails because of it. A build log line starting with `ESP8266 word data:` says whether the data
-  moved to IRAM or stayed in DRAM.
-- The data must be zero-initialized. A non-zero initializer fails to build.
-- The variable is always aligned to 4 bytes. On other platforms, and in PlatformIO builds, the macro only adds that
-  alignment, so the code needs no `#ifdef`.
+The ESP8266 differs in these ways:
 
-Code must access the data only as whole 32-bit words, on every path, because the same code runs whether the data
-landed in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; they are volatile
-32-bit accesses that the compiler can never split into smaller ones. Never use `memcpy()`, `memset()`, string
-functions or a byte pointer on the data, never hand it to DMA, and never pass it to SDK or library code, which may
-read it byte by byte.
+- **Blocks are never freed.** Each request simply takes the next free part of the spare IRAM, and that part cannot be
+  given back. Never call `free()` on the result, even when it came from DRAM. Use it only for buffers that live for
+  the whole run, and allocate them once, in `setup()`.
+- The spare IRAM starts at the end of the code and ends where the IRAM ends, before the flash cache, which a build
+  check keeps clear.
+- When the Arduino core's own IRAM heap is enabled (`MMU_IRAM_HEAP`), that heap already uses this memory, and
+  `word_only_calloc()` is a plain `malloc()`.
+- `word_only_iram_free()` returns how many bytes of spare IRAM are still free (0 on other platforms), for example to
+  log in `dump_config()`.
+
+Code must access the buffer only as whole 32-bit words, on every path, because the same code runs whether the buffer
+is in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; they are volatile 32-bit
+accesses that the compiler can never split into smaller ones. Never use `memcpy()`, `memset()`, string functions or a
+byte pointer on the buffer, never hand it to DMA, and never pass it to SDK or library code that may read it byte by
+byte.
 
 ```cpp
-word_store(&s_buffer[i], value);
-uint32_t value = word_load(&s_buffer[i]);
+word_store(&this->buffer_[i], value);
+uint32_t value = word_load(&this->buffer_[i]);
 ```
 
 ### Threading

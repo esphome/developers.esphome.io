@@ -136,6 +136,11 @@ float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
 
 void setup() override {
   this->link_.begin(TAG);
+#ifdef USE_NOISE_STREAM
+  if (this->noise_ != nullptr) {
+    this->noise_->load_key();
+  }
+#endif
 }
 
 void dump_config() override {

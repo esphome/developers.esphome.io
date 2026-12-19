@@ -191,8 +191,9 @@ bool flush_() {
 }
 ```
 
-On the rising edge, read once even if
-`link_.ready()` is false. `flush()` sends nothing before the session is up, so a drop during the handshake is
+`link_.ready()` returns the socket's `ready()`: true when the socket has bytes to read. It does not see bytes
+that already wait in the stream, so on the rising edge, read once even if `link_.ready()` is false. `flush()`
+sends nothing before the session is up, so a drop during the handshake is
 always seen by `up()`, which resets the session when it finds the link closed. A component calls `reset()` only
 when it closes the link itself and may reopen it before its next `up()`.
 

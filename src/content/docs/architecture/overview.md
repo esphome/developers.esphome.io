@@ -241,8 +241,8 @@ cg.word_only_reserve(132, count=2)
   enabled.
 
 On the C++ side, include `esphome/core/word_only_features.h` and test the define. The gated code copies its data
-with `word_copy_in(dst, src, words)` and `word_copy_out(dst, src, words)`. They copy whole words between the word-only
-memory and ordinary RAM, which may hold any type but must be aligned to 4 bytes:
+with `word_copy(dst, src, words)`, which copies whole words in either direction between the word-only memory and
+ordinary RAM. The RAM side may hold any type but must be aligned to 4 bytes:
 
 ```cpp
 #include "esphome/core/word_only_features.h"
@@ -257,9 +257,9 @@ struct alignas(4) Event {
 
 #ifdef USE_MY_COMPONENT_WORD_ONLY_POOL
   void *stored = word_only_calloc(Event::WORDS);  // nullptr if the heap is full, check it
-  word_copy_in(stored, &event, Event::WORDS);
+  word_copy(stored, &event, Event::WORDS);
   // ... later, on the main loop
-  word_copy_out(&event, stored, Event::WORDS);
+  word_copy(&event, stored, Event::WORDS);
   free(stored);
 #else
   // the ordinary path, with the data in DRAM

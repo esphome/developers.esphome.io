@@ -91,6 +91,47 @@ components: it still reserves a global slot and compiles in `add_state_listener(
 
 The deprecation is in ESPHome 2027.1.0 and later (esphome/esphome#23792).
 
+## Keeping an ESP-IDF Partition Pointer
+
+An OTA update of the partition table (`esphome upload --partition-table`) calls `esp_partition_unload_all()`, which
+frees every `esp_partition_t`. A component that keeps a pointer from `esp_partition_find_first()` must stop using it
+before that.
+
+Request one slot per callback in code generation, when `ota` is in the configuration:
+
+```python
+from esphome.components import ota
+from esphome.core import CORE
+
+async def to_code(config):
+    ...
+    if ota.DOMAIN in CORE.loaded_integrations:
+        ota.request_partition_table_callback()
+```
+
+Then register the callback in `setup()`. Without a request, `OTA_PARTITION_TABLE_CALLBACK_COUNT` is not defined and
+the call compiles out:
+
+```cpp
+#ifdef OTA_PARTITION_TABLE_CALLBACK_COUNT
+#include "esphome/components/ota/ota_backend.h"
+#endif
+
+void MyStorage::setup() {
+  this->partition_ = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "storage");
+  ...
+#ifdef OTA_PARTITION_TABLE_CALLBACK_COUNT
+  ota::add_partition_table_callback([this]() { this->partition_ = nullptr; });
+#endif
+}
+```
+
+The callback runs on the task that performs the update. Only the `esphome` OTA platform can update the partition
+table, and it runs the update on the main loop. The device restarts right after the update, and `setup()` then looks
+the partition up in the new table, so the callback only has to stop using the old pointer.
+
+`ota.request_partition_table_callback()` is available in ESPHome 2027.1.0 and later (esphome/esphome#23947).
+
 ## Uploads Without an MD5
 
 An OTA platform passes the image's MD5 to the backend with `set_update_md5()` when it has one, as the `esphome`

@@ -295,6 +295,33 @@ this->high_freq_.set(!this->has_reached_target());
 
 `set()` is available in ESPHome 2026.12.0 and later (esphome/esphome#23030).
 
+For work that may run at most once per interval, such as a warning that could otherwise repeat every loop, use a
+`RateLimiter<INTERVAL_MS>` member from `esphome/core/helpers.h` instead of a timestamp and a "first time" flag. It is
+4 bytes, stays correct when `millis()` wraps, and lets the first call pass (unless that call lands in the last interval
+before the 49.7-day `millis()` wrap; it then waits at most one interval). Pass the time in, normally
+`App.get_loop_component_start_time()`:
+
+```cpp
+// Before
+static constexpr uint32_t WARNING_INTERVAL_MS = 60000;
+uint32_t now = App.get_loop_component_start_time();
+if (this->drop_warned_ && now - this->last_drop_warning_ms_ < WARNING_INTERVAL_MS)
+  return;
+this->drop_warned_ = true;
+this->last_drop_warning_ms_ = now;
+
+// After
+RateLimiter<WARNING_INTERVAL_MS> drop_warning_;  // member
+
+if (!this->drop_warning_.allow(App.get_loop_component_start_time()))
+  return;
+```
+
+`allow(now)` returns true and starts a new interval when the interval has passed. For an action that can fail, check
+`ready(now)` first and call `mark(now)` only after it succeeded, so a failed attempt is retried on the next loop.
+`reset()` lets the next call pass, with the same wrap caveat as the first call. `RateLimiter` is available in ESPHome
+2027.1.0 and later (esphome/esphome#23908).
+
 ### Why `loop()` wins for sub-second work
 
 Each main-loop tick has two phases. **Phase A** runs every tick (drains wake notifications, runs due scheduler entries, feeds the watchdog). **Phase B** runs the component list only when `loop_interval_` elapsed, `HighFrequencyLoopRequester` is active, or a `wake_loop_*` raised the flag. A `set_interval(N)` with `N` smaller than (or unaligned with) `loop_interval_` forces extra Phase A wakes that each pay scheduler-dispatch + WDT-feed cost — often more than the work itself.
@@ -366,6 +393,34 @@ Never use it to paper over a problem that can be solved. A slow driver call, a l
 > - Only work timed by the guard is affected: a component's `loop()` or `update()`, or a scheduler callback. The scope does nothing in `setup()`.
 > - Use the scope from the main loop task only.
 > - The watchdog is not fed inside the scope, so the work must finish within the watchdog timeout, or be paired with a `watchdog::WatchdogManager` (from `esphome/components/watchdog/watchdog.h`) that raises the timeout for the same stretch. Add `"watchdog"` to the component's `AUTO_LOAD` to use it; it compiles on every platform but only changes the timeout on ESP32 and RP2040.
+
+### Raising the ESP32 task watchdog at build time
+
+A `WatchdogManager` scope suits a rare long step: an OTA flash erase, a radio bring-up. It does not suit a call made often that may block on a stalled network, such as a synchronous publish: every scope restarts the watchdog countdown, so a loop stuck in a callback that keeps making the call would never reset.
+
+For that case, raise the watchdog the firmware is built with from the component's final validation instead:
+
+```python
+from esphome.components import esp32
+from esphome.core import CORE
+from esphome.types import ConfigType
+
+
+def _final_validate(config: ConfigType) -> ConfigType:
+    if CORE.is_esp32:
+        # One stalled call blocks the loop for up to 17 s. It can start up to a feed
+        # interval (a fifth of the watchdog) plus one loop sleep (up to two fifths)
+        # after the last feed, so the watchdog must be at least 17 s * 5 / 2
+        esp32.raise_task_wdt_timeout_ms(17000 * 5 // 2)
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+```
+
+A component that knows the configured `loop_interval` (`esphome.core.config.get_loop_interval()`) can size for that instead of the longest sleep, as the MQTT component does. `raise_task_wdt_timeout_ms()` rounds up to whole seconds and caps at 60 s. It leaves the watchdog alone when it is off (`watchdog_timeout: 0s`), already long enough, or set through `CONFIG_ESP_TASK_WDT_TIMEOUT_S` in `sdkconfig_options`; read `esp32.effective_task_wdt_timeout_ms()` afterwards and warn if it is still too short. Every hang then takes that long to detect on the whole device, so keep the raise to what the worst case needs.
+
+It is available in ESPHome 2027.1.0 and later (esphome/esphome#24466).
 
 ## Waking the Main Loop from Background Threads
 
@@ -522,8 +577,7 @@ CONFIG_SCHEMA = cv.Schema({...}).extend(preferences.storage_schema())
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
     cg.add(var.set_id_hash(fnv1_hash(str(config[CONF_ID]))))
     cg.add(var.set_in_flash(preferences.is_in_flash(config[CONF_STORAGE])))
 ```

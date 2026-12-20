@@ -24,8 +24,7 @@ from esphome.types import ConfigType
 
 
 async def to_code(config: ConfigType) -> None:
-    var = cg.new_Pvariable(config[CONF_ID])
-    await cg.register_component(var, config)
+    var = await cg.new_component(config)
 
     if mdns.request_service_enable_disable():
         mdns_var = await cg.get_variable(CORE.config["mdns"][CONF_ID])

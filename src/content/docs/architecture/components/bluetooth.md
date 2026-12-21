@@ -375,3 +375,19 @@ this->parent_->write_char(this->char_handle_, pkt->data, pkt->length);
 ```
 
 `write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23901).
+
+## BLE server connections
+
+A component that notifies or indicates through `esp32_ble_server` can size each payload to what the connected client
+accepts. `get_client_mtu(conn_id)` returns the ATT MTU negotiated on that connection. It is 23, the default ATT MTU,
+until the client negotiates a larger one, and for a `conn_id` that is not connected. A notification carries at most
+the MTU minus 3 bytes of value:
+
+```cpp
+#include "esphome/components/esp32_ble_server/ble_server.h"
+
+uint16_t mtu = esp32_ble_server::global_ble_server->get_client_mtu(conn_id);
+size_t max_value_len = mtu - 3;  // the ATT notification header takes 3 bytes
+```
+
+The server keeps one MTU per connected client and resets it to 23 when that client connects or disconnects. `get_client_mtu()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24612).

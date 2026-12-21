@@ -52,7 +52,6 @@ Ethernet stores one `InstanceCallback` slot only in builds that register a provi
 
 Declare the `ethernet` dependency and pass an `ethernet::IPConfigProvider` callback expression to
 `register_ip_config_provider()` in `to_code()`. The helper uses the configured Ethernet component.
-If your component exposes an Ethernet ID, pass it as the second argument.
 
 ```python
 import esphome.codegen as cg

@@ -83,9 +83,9 @@ class MyComponent : public Component {
 ```
 
 Ethernet keeps a copy. On ESP32 it reads the copy on every connect, so a later call takes effect at the next reconnect.
-On RP2040 only a call before Ethernet setup counts: the address is applied once, at setup. Unset DNS servers are left as
-they are. Safe mode skips the component, so the device then uses DHCP. It is available in ESPHome 2027.1.0 and later
-(esphome/esphome#24499).
+On RP2040 the address is applied once, at setup, so call it before Ethernet setup; a later call changes only the DNS
+servers, at the next reconnect. Unset DNS servers are left as they are. Safe mode skips the component, so the device
+then uses DHCP. It is available in ESPHome 2027.1.0 and later (esphome/esphome#24499).
 
 ## Driver Lifecycle (ESP32)
 

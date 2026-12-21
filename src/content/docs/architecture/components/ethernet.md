@@ -40,6 +40,52 @@ class MyComponent : public Component, public ethernet::EthernetConnectStateListe
 with an address, `false` when it is lost or, on ESP32, `ethernet.disable` stops it. On RP2040 `ethernet.disable` has no
 effect, so it sends no callback.
 
+## Static IPv4 Address at Run Time
+
+A component that chooses the IPv4 settings at run time, such as one that restores an installer's saved choice of DHCP
+or a static address, sets them with `set_manual_ip()`. It is compiled in only when the component calls
+`ethernet.request_manual_ip_setter()` from `to_code()`, which fails the build if `ethernet.manual_ip` is set or IPv4
+is disabled.
+
+```python
+import esphome.codegen as cg
+from esphome.components import ethernet
+
+DEPENDENCIES = ["ethernet"]
+
+
+async def to_code(config):
+    await cg.new_component(config)
+    ethernet.request_manual_ip_setter()
+```
+
+```cpp
+#include "esphome/components/ethernet/ethernet_component.h"
+
+class MyComponent : public Component {
+ public:
+  // Before Ethernet setup reads the address
+  float get_setup_priority() const override { return setup_priority::ETHERNET + 1.0f; }
+
+  void setup() override {
+    ethernet::ManualIP ip{};  // an unset static_ip means DHCP
+    if (this->use_static_ip_) {
+      ip.static_ip = network::IPAddress(192, 0, 2, 10);
+      ip.gateway = network::IPAddress(192, 0, 2, 1);
+      ip.subnet = network::IPAddress(255, 255, 255, 0);
+    }
+    ethernet::global_eth_component->set_manual_ip(ip);
+  }
+
+ protected:
+  bool use_static_ip_{false};
+};
+```
+
+Ethernet keeps a copy. On ESP32 it reads the copy on every connect, so a later call takes effect at the next reconnect;
+RP2040 applies it once, in Ethernet setup. Unset DNS servers are left as they are. Safe mode skips the component, so
+the device then uses DHCP. It is available in ESPHome 2027.1.0 and later (esphome/esphome#24617).
+
 ## Driver Lifecycle (ESP32)
 
 `ethernet::EthernetComponent` provides `enable()`, `disable()`, `is_enabled()`, `is_disabled()` and

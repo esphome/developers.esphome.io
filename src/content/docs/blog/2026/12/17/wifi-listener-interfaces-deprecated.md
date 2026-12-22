@@ -4,19 +4,28 @@ date: 2026-12-17
 authors: bdraco
 ---
 
-Components that follow Wi-Fi state now register a method with `bind_method<&MyComponent::handler>(this)` (esphome/esphome#24454) through `add_ip_state_callback()`, `add_scan_results_callback()`, `add_connect_state_callback()` or `add_power_save_callback()` on `wifi::global_wifi_component`. The `WiFiIPStateListener`, `WiFiScanResultsListener`, `WiFiConnectStateListener` and `WiFiPowerSaveListener` interfaces and their `add_*_listener()` methods still work, warn at compile time in **ESPHome 2027.1.0**, and will be removed in **ESPHome 2027.7.0**.
+Components that follow Wi-Fi state now register a method with `bind_method<&MyComponent::handler>(this)`
+(esphome/esphome#24454) through `add_ip_state_callback()`, `add_scan_results_callback()`, `add_connect_state_callback()`
+or `add_power_save_callback()` on `wifi::global_wifi_component`. The `add_*_listener()` methods still work, warn at
+compile time in **ESPHome 2027.1.0**, and will be removed in **ESPHome 2027.7.0** together with the
+`WiFiIPStateListener`, `WiFiScanResultsListener`, `WiFiConnectStateListener` and `WiFiPowerSaveListener` interfaces,
+which have no warning of their own.
 
 <!-- excerpt -->
 
 ## Background
 
-**[PR #24452](https://github.com/esphome/esphome/pull/24452): Register Wi-Fi listeners with [this] lambdas**
+**[PR #24452](https://github.com/esphome/esphome/pull/24452): Register Wi-Fi listeners with bind_method**
 
-A listener interface adds a vtable to every subscriber. The callbacks are stored in fixed lists sized at build time, so RAM is unchanged and flash is smaller.
+A listener interface adds a vtable to every subscriber. The callbacks are stored in fixed lists sized at build time, so
+RAM is unchanged and flash is smaller.
 
 ## Migration Guide
 
-Request the slot from `to_code` with `wifi.request_ip_state_listener()`, `request_scan_results_listener()`, `request_connect_state_listener()` or `request_power_save_listener()` ([PR #24458](https://github.com/esphome/esphome/pull/24458)). The older `wifi.request_wifi_*_listener()` names still work as aliases that log a warning, and are removed in 2027.7.0.
+Request the slot from `to_code` with `wifi.request_ip_state_listener()`, `request_scan_results_listener()`,
+`request_connect_state_listener()` or `request_power_save_listener()`
+([PR #24458](https://github.com/esphome/esphome/pull/24458)). The older `wifi.request_wifi_*_listener()` names still work
+as aliases that log a warning, and are removed in 2027.7.0.
 
 ```cpp
 // Before (deprecated, removed in 2027.7.0)
@@ -47,17 +56,39 @@ class MyComponent : public Component {
 
 ## Supporting Multiple ESPHome Versions
 
+The class inherits the listener only on older releases, and the handler keeps the listener's method name:
+
 ```cpp
-#if ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
-  wifi::global_wifi_component->add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this));
-#else
-  wifi::global_wifi_component->add_connect_state_listener(this);  // class still inherits the listener here
+#include "esphome/core/version.h"
+
+class MyComponent : public Component
+#if ESPHOME_VERSION_CODE < VERSION_CODE(2027, 1, 0)
+    , public wifi::WiFiConnectStateListener
 #endif
+{
+ public:
+  void setup() override {
+#if ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
+    wifi::global_wifi_component->add_connect_state_callback(bind_method<&MyComponent::on_wifi_connect_state>(this));
+#else
+    wifi::global_wifi_component->add_connect_state_listener(this);
+#endif
+  }
+  void on_wifi_connect_state(StringRef ssid, std::span<const uint8_t, 6> bssid) { /* ... */ }
+};
+```
+
+Releases before 2027.1.0 only have the `request_wifi_*_listener()` names:
+
+```python
+request = getattr(wifi, "request_connect_state_listener", None) or wifi.request_wifi_connect_state_listener
+request()
 ```
 
 ## Timeline
 
-- **ESPHome 2027.1.0:** `add_*_callback()` and the short `request_*_listener()` names added; the listener interfaces, `add_*_listener()` and `request_wifi_*_listener()` deprecated
+- **ESPHome 2027.1.0:** `add_*_callback()` and the short `request_*_listener()` names added; the listener interfaces,
+  `add_*_listener()` and `request_wifi_*_listener()` deprecated
 - **ESPHome 2027.7.0:** the listener interfaces, `add_*_listener()` and `request_wifi_*_listener()` removed
 
 ## Finding Code That Needs Updates
@@ -65,3 +96,13 @@ class MyComponent : public Component {
 ```bash
 grep -rnE 'WiFi(IPState|ScanResults|ConnectState|PowerSave)Listener|add_(ip_state|scan_results|connect_state|power_save)_listener' your_component/
 ```
+
+The `add_*_callback()` methods are available in ESPHome 2027.1.0 and later
+([esphome/esphome#24452](https://github.com/esphome/esphome/pull/24452)).
+
+## Questions?
+
+If you have questions about migrating your external component, please ask in:
+
+- [ESPHome Discord](https://discord.gg/KhAMKrd) - #devs channel
+- [ESPHome GitHub Discussions](https://github.com/esphome/esphome/discussions)

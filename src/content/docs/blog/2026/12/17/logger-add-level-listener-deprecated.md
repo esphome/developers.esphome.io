@@ -5,7 +5,7 @@ authors: bdraco
 ---
 
 Components that follow log level changes now register a method with
-`logger::global_logger->add_level_callback(bind_method<&MyComponent::on_level_>(this))` instead of inheriting
+`logger::global_logger->add_level_callback(bind_method<&MyComponent::on_log_level_change_>(this))` instead of inheriting
 `logger::LoggerLevelListener`. `add_level_listener()` still works, warns at compile time in **ESPHome 2027.1.0**, and
 will be removed with `LoggerLevelListener` in **ESPHome 2027.7.0**.
 

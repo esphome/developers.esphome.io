@@ -442,7 +442,7 @@ later (esphome/esphome#23953).
 
 `Callback<void(Args...)>` from `esphome/core/helpers.h` is two words. `Callback::create()` stores a callable that is at
 most one pointer, trivially copyable and not `mutable` (a `[this]` lambda) inside the `Callback` itself, and copies
-anything larger to the heap, where it stays for the life of the device. That is right for a callback registered once
+anything else to the heap, where it stays for the life of the device. That is right for a callback registered once
 in `setup()`, but a callback made per operation (one per send, request or transfer) must be freed when the operation
 ends.
 

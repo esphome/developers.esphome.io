@@ -94,7 +94,7 @@ request()
 ## Finding Code That Needs Updates
 
 ```bash
-grep -rnE 'WiFi(IPState|ScanResults|ConnectState|PowerSave)Listener|add_(ip_state|scan_results|connect_state|power_save)_listener' your_component/
+grep -rnE 'WiFi(IPState|ScanResults|ConnectState|PowerSave)Listener|add_(ip_state|scan_results|connect_state|power_save)_listener|request_wifi_[a-z_]+_listener' your_component/
 ```
 
 The `add_*_callback()` methods are available in ESPHome 2027.1.0 and later

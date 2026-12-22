@@ -75,7 +75,7 @@ until 2027.7.0. Call it from `to_code` once for each `add_ip_state_callback()`.
 ## Finding Code That Needs Updates
 
 ```bash
-grep -rnE 'Ethernet(IPState|ConnectState)Listener|ActiveInterfaceListener|add_(ip_state|connect_state|active_interface)_listener|register_(connect_state|active_interface)_listener' your_component/
+grep -rnE 'Ethernet(IPState|ConnectState)Listener|ActiveInterfaceListener|add_(ip_state|connect_state|active_interface)_listener|register_(connect_state|active_interface)_listener|request_ethernet_ip_state_listener' your_component/
 ```
 
 The `add_*_callback()` methods and `network.request_active_interface_listener()` are available in ESPHome 2027.1.0 and

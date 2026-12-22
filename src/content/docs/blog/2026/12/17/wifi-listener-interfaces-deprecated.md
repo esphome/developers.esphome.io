@@ -24,8 +24,8 @@ RAM is unchanged and flash is smaller.
 
 Request the slot from `to_code` with `wifi.request_ip_state_listener()`, `request_scan_results_listener()`,
 `request_connect_state_listener()` or `request_power_save_listener()`
-([PR #24458](https://github.com/esphome/esphome/pull/24458)). The older `wifi.request_wifi_*_listener()` names still work
-as aliases that log a warning, and are removed in 2027.7.0.
+([PR #24458](https://github.com/esphome/esphome/pull/24458)). The older `wifi.request_wifi_*_listener()` names still
+work as aliases that log a warning, and are removed in 2027.7.0.
 
 ```cpp
 // Before (deprecated, removed in 2027.7.0)

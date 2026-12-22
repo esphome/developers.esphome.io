@@ -43,7 +43,8 @@ configuration is refused when two proxies share a `uart_id`.
 ### C++
 
 `SerialProxy::try_hold(holder)` returns a `serial_proxy::SerialProxyHold`. It is empty (`false`) when the hold was
-refused, because a client is subscribed or another hold lasts. The hold ends when the object is released with
+refused: before the proxy's `setup()`, which sets up the modem lines, while a client is subscribed, or while another
+hold lasts. The hold ends when the object is released with
 `release()` or destroyed, so an early return still frees the port. It can be moved but not copied. `holder` names
 the holder in the log and in `dump_config()`; it must not be null and is kept for the whole hold, so pass a string
 literal.
@@ -67,6 +68,7 @@ literal.
 Take and release the hold on the main loop only. If the work runs in a task, take the hold before starting the task
 and release it from the main loop once the task has ended.
 
-Before releasing, restore any UART setting you changed (baud rate, framing, modem lines): the next client would inherit
-it. On release, the proxy drains the bytes waiting in the receive buffer, so the next client does not start with what
+The previous user's bytes may still be in the TX buffer, so call `flush()` before changing a UART setting. Before
+releasing, flush and restore any UART setting you changed (baud rate, framing, modem lines): the next client would
+inherit it. On release, the proxy drains the bytes waiting in the receive buffer, so the next client does not start with what
 the device sent to the holder.

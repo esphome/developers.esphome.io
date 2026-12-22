@@ -532,8 +532,8 @@ loop, so a sequence with a `delay` finishes before it starts again:
 void apply() override { this->sequence_.trigger_if_idle(); }
 ```
 
-It is available in ESPHome 2027.1.0 and later ([esphome/esphome#24383](https://github.com/esphome/esphome/pull/24383),
-pending).
+It is available in ESPHome 2027.1.0 and later
+([esphome/esphome#24383](https://github.com/esphome/esphome/pull/24383)).
 
 ### When to use which method
 

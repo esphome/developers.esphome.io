@@ -277,13 +277,14 @@ How the build decides:
 - After linking, the build reads the free IRAM from the firmware file. The reserved memory and a 2 KB margin for the
   heap's own data come first. Then each feature is turned on, in the order it was requested, if it still fits. A
   feature that does not fit is off, and a later, smaller one can still be on.
-- Each block counts its size rounded up to whole words (at least 12 bytes), plus 4 bytes of heap header, plus 12 more
-  when heap poisoning is enabled.
+- Each block counts its size (at least 12 bytes), plus 12 bytes when heap poisoning is enabled and 4 when heap task
+  tracking is enabled. The heap rounds that up to its next size class, in steps of up to 1/8 of the size, or up to
+  1/16 when more than about 16 KB of IRAM is free. A 4 byte heap header comes on top.
 - When a decision differs from the one the code was compiled with, the build rewrites the header and runs again.
   Only the files that include `word_only_features.h` are compiled again. The next build starts from the stored
   decisions, so it does not repeat this.
-- If the free IRAM cannot be read, every feature is off and the build shows a warning. The build never fails
-  because of it.
+- If the firmware file cannot be read, every feature is off and the build shows a warning. The build fails only when
+  the linker symbols that mark the free IRAM are missing or defined twice.
 - A feature that is off costs nothing: its define is not set, so the gated code is not compiled.
 - In testing mode (CI), the define is always on for the original ESP32 with native ESP-IDF, so CI compiles the gated
   code.

@@ -233,12 +233,12 @@ cg.word_only_reserve(132, count=2)
 - `cg.word_only_feature(define, nbytes, *, count=1, psram=False)` asks for `define`. Calls for the same define add
   up.
 - `cg.word_only_reserve(nbytes, *, count=1, psram=False)` counts memory that is always allocated from this heap, so
-  the features are only granted what is left. `cg.word_only_buffer()` counts its buffer this way itself, so its size
-  must be a plain `int` too.
+  the features are only granted what is left. `cg.word_only_buffer()`, which creates a fixed buffer in this heap, counts it this
+  way itself, so its size must be a plain `int` too.
 - `nbytes` and `count` must be plain, non-negative `int` values, worked out in Python. Anything else fails at code
   generation, on every platform.
-- Pass `psram=True` when the data goes to PSRAM on boards that have it. The feature is then never on when PSRAM is
-  enabled.
+- Pass `psram=True` when the data goes to PSRAM on boards that have it. When PSRAM is enabled, the feature is then
+  never on and the reserved memory is not counted.
 
 On the C++ side, include `esphome/core/word_only_features.h` and test the define. The gated code copies its data
 with `word_copy(dst, src, words)`, which copies whole words in either direction between the word-only memory and
@@ -298,8 +298,8 @@ was granted. The build log shows every decision on one line:
 INFO Word-only IRAM: 23116 B free after code, 712 B reserved, 2048 B margin; USE_ESP32_BLE_WORD_ONLY_EVENTS on (7656 B)
 ```
 
-`cg.word_only_feature()` and `cg.word_only_reserve()` are available in ESPHome 2027.1.0 and later
-(esphome/esphome#24557).
+The word-only allocator and `word_copy()` (esphome/esphome#24548), and `cg.word_only_feature()` and
+`cg.word_only_reserve()` (esphome/esphome#24557), are available in ESPHome 2027.1.0 and later.
 
 ## Runtime
 

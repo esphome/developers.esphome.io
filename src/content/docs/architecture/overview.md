@@ -233,8 +233,8 @@ cg.word_only_reserve(132, count=2)
 - `cg.word_only_feature(define, nbytes, *, count=1, psram=False)` asks for `define`. Calls for the same define add
   up.
 - `cg.word_only_reserve(nbytes, *, count=1, psram=False)` counts memory that is always allocated from this heap, so
-  the features are only granted what is left. `cg.word_only_buffer()`, which creates a fixed buffer in this heap, counts it this
-  way itself, so its size must be a plain `int` too.
+  the features are only granted what is left. `cg.word_only_buffer()`, which creates one buffer in this heap that is
+  never freed, counts it this way itself, so its size (in 32-bit words) must be a plain `int` too.
 - `nbytes` and `count` must be plain, non-negative `int` values, worked out in Python. Anything else fails at code
   generation, on every platform.
 - Pass `psram=True` when the data goes to PSRAM on boards that have it. When PSRAM is enabled, the feature is then
@@ -242,7 +242,8 @@ cg.word_only_reserve(132, count=2)
 
 On the C++ side, include `esphome/core/word_only_features.h` and test the define. The gated code copies its data
 with `word_copy(dst, src, words)`, which copies whole words in either direction between the word-only memory and
-ordinary RAM. The RAM side may hold any type but must be aligned to 4 bytes:
+ordinary RAM. The RAM side may hold any type but must be aligned to 4 bytes. `word_only_calloc()` and `word_copy()`
+take their size in 32-bit words, not bytes, and `free()` releases the memory:
 
 ```cpp
 #include "esphome/core/word_only_features.h"
@@ -276,7 +277,7 @@ How the build decides:
 
 - It applies only to native ESP-IDF builds for the original ESP32. On other variants and other platforms, and in
   PlatformIO builds, the define is never set.
-- After linking, the build reads the free IRAM from the firmware file. The reserved memory and a 2 KB margin for the
+- After linking, the build reads the free IRAM from the ELF file. The reserved memory and a 2 KB margin for the
   heap's own data come first. Then each feature is turned on, in the order it was requested, if it still fits. A
   feature that does not fit is off, and a later, smaller one can still be on.
 - Each block counts its size (at least 12 bytes), plus 12 bytes when heap poisoning is enabled and 4 when heap task
@@ -285,8 +286,8 @@ How the build decides:
 - When a decision differs from the one the code was compiled with, the build rewrites the header and runs again.
   Only the files that include `word_only_features.h` are compiled again. The next build starts from the stored
   decisions, so it does not repeat this.
-- If the firmware file cannot be read, every feature is off and the build shows a warning. The build fails only when
-  the linker symbols that mark the free IRAM are missing or defined twice.
+- If the ELF file cannot be read, every feature is off and the build shows a warning. The build fails only when
+  the linker symbols that mark the free IRAM are missing or have two different values.
 - A feature that is off costs nothing: its define is not set, so the gated code is not compiled.
 - In testing mode (CI), the define is always on for the original ESP32 with native ESP-IDF, so CI compiles the gated
   code.

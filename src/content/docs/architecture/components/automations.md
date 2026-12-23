@@ -533,32 +533,34 @@ Nothing is allocated for them, and the entity calls the list exactly as before:
 ```cpp
 // Generated (entity addresses shortened): one block per callback list with listeners, installed once, just
 // before the components are set up
-ESPHOME_FLASH_CONSTINIT static const struct { esphome::ConstantCallbackBlock<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
+ESPHOME_FLASH_CONSTINIT static const struct { esphome::FlashCallbackRecord<void(bool), 1> r0; } esphome__listener_blocks PROGMEM = {
     {&static_cast<switch_::Switch *>(::source)->state_callback_, {esphome::CallbackBlockHeader::FLASH | 1},
      {{&esphome::callback_method_thunk<copy::CopySwitch, &copy::CopySwitch::on_source_state, bool>,
        static_cast<copy::CopySwitch *>(::the_copy)}}}};
-esphome::callback_blocks_install(&esphome__listener_blocks, 1);
+esphome::install_flash_callbacks(&esphome__listener_blocks, 1);
 ```
 
 #### Python
 
-Declare the listeners once per manager with `cg.EntityListeners`, point the automation entries at them with
-`listeners=`, and give other components a `register_*_listener()` wrapper:
+Declare the listeners once per manager with `cg.EntityListeners`, pass them to the automation entries in place of the
+callback method name, and give other components a `register_*_listener()` wrapper:
 
 ```python
 STATE_LISTENERS = cg.EntityListeners(Switch, "state_callback_", [(cg.bool_, "state")])
 
 _CALLBACK_AUTOMATIONS = (
-    automation.CallbackAutomation(CONF_ON_STATE, args=[(bool, "x")], listeners=STATE_LISTENERS),
+    automation.CallbackAutomation(CONF_ON_STATE, STATE_LISTENERS, args=[(bool, "x")]),
     automation.CallbackAutomation(
-        CONF_ON_TURN_ON, forwarder=automation.TriggerOnTrueForwarder, listeners=STATE_LISTENERS
+        CONF_ON_TURN_ON, STATE_LISTENERS, forwarder=automation.TriggerOnTrueForwarder
     ),
 )
 ```
 
-With `listeners=`, the only `forwarder` allowed is `TriggerOnTrueForwarder` or `TriggerOnFalseForwarder`, on its own;
+With listeners, the only `forwarder` allowed is `TriggerOnTrueForwarder` or `TriggerOnFalseForwarder`, on its own;
 give any other filter as `params`, `forward` and `when`. `member_without=(define, member)` sends the listeners to
 another member when `define` is not set, as a sensor's `on_raw_value` uses `callback_` in builds without filters.
+
+The entity must be made with `cg.new_Pvariable`, as every registered entity is; code generation fails otherwise.
 
 A component that follows an entity registers one of its own member functions from `to_code`; it is called with the
 callback's parameters (for a switch, the new state):
@@ -570,7 +572,7 @@ switch.register_state_listener(source, method=(var, CopySwitch, "on_source_state
 
 When the listener is not one member function taking the parameters as they are, pass a call built with
 `automation.parent_ref()` and the listener's `param()` instead, for example when a lambda changes the value first; it
-runs from a shared generated function:
+runs from its own generated function:
 
 ```python
 from esphome.cpp_generator import CallExpression

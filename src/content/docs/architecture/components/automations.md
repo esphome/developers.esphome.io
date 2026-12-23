@@ -307,31 +307,13 @@ await automation.build_grouped_callback_automations(
   earlier entry's automation, and each list is registered once.
 - `params` gives the parameters of the builder's own callback when it passes arguments, such as media_player's
   `add_on_state_callback`, which passes the new state: `params=[(MediaPlayerState, "state")]`. The generated function
-  and every automation on that list take them, but the actions do not get them. Prefer reading the value from the
-  parent in `watched`, as an argument is stale once an action publishes again from inside the callback.
-- `enters` runs the automation when the watched value becomes that value, for a set of triggers that each mean one
-  value of the same field (on_play, on_pause, on_idle on a media player's state). It needs `watched` and `last_type`
-  and takes no `filter` or `args`. Entries whose watched expression is the same share one static holding the previous
-  value, instead of a flag each:
-
-  ```python
-  automation.GroupedAutomation(
-      CONF_ON_PLAY,
-      lambda player: player.state,
-      last_type=MediaPlayerState,
-      enters=MediaPlayerState.MEDIA_PLAYER_STATE_PLAYING,
-  )
-  ```
-
+  takes them; the automations are called without them. Read the value from the parent in `watched`, as an argument is
+  stale once an action publishes again from inside the callback.
 - Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`; one
-  automation without a filter, `when` or `enters` is registered directly.
-- Every `entered` and `left` flag and every shared previous value is stored before the first automation runs, and each
-  of those automations runs only if its value still holds. An action that publishes from inside the callback runs the
-  function again, and that inner call sees every edge; the outer call then skips a trigger for a state already left.
-  `changed` filters are tested where the automation runs.
+  automation without a filter or `when` on a list without `params` is registered directly.
 
-This was added in [esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285); `params`, `enters` and
-storing the edges first in [esphome/esphome#24701](https://github.com/esphome/esphome/pull/24701).
+This was added in [esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285), and `params` in
+[esphome/esphome#24701](https://github.com/esphome/esphome/pull/24701).
 
 ### Trigger class method
 

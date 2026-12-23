@@ -243,7 +243,8 @@ cg.word_only_reserve(132, count=2)
 On the C++ side, include `esphome/core/word_only_features.h` and test the define. The gated code copies its data
 with `word_copy(dst, src, words)`, which copies whole words in either direction between the word-only memory and
 ordinary RAM. The RAM side may hold any type but must be aligned to 4 bytes. `word_only_calloc()` and `word_copy()`
-take their size in 32-bit words, not bytes, and `free()` releases the memory:
+take their size in 32-bit words, not bytes, `word_only_alloc<T>()` takes a number of elements, and `free()` releases
+the memory:
 
 ```cpp
 #include "esphome/core/word_only_features.h"
@@ -299,8 +300,9 @@ was granted. The build log shows every decision on one line:
 INFO Word-only IRAM: 23116 B free after code, 712 B reserved, 2048 B margin; USE_ESP32_BLE_WORD_ONLY_EVENTS on (7656 B)
 ```
 
-The word-only allocator and `word_copy()` (esphome/esphome#24548), and `cg.word_only_feature()` and
-`cg.word_only_reserve()` (esphome/esphome#24557), are available in ESPHome 2027.1.0 and later.
+The word-only allocator, `word_copy()` and `cg.word_only_buffer()` (esphome/esphome#24548), and
+`cg.word_only_feature()` and `cg.word_only_reserve()` (esphome/esphome#24557), are available in ESPHome 2027.1.0 and
+later.
 
 ## Runtime
 

@@ -256,7 +256,9 @@ struct alignas(4) Event {
 };
 
 #ifdef USE_MY_COMPONENT_WORD_ONLY_POOL
-  void *stored = word_only_calloc(Event::WORDS);  // nullptr if the heap is full, check it
+  void *stored = word_only_calloc(Event::WORDS);
+  if (stored == nullptr)
+    return;  // both heaps are full
   word_copy(stored, &event, Event::WORDS);
   // ... later, on the main loop
   word_copy(&event, stored, Event::WORDS);
@@ -295,6 +297,9 @@ was granted. The build log shows every decision on one line:
 ```text
 INFO Word-only IRAM: 23116 B free after code, 712 B reserved, 2048 B margin; USE_ESP32_BLE_WORD_ONLY_EVENTS on (7656 B)
 ```
+
+`cg.word_only_feature()` and `cg.word_only_reserve()` are available in ESPHome 2027.1.0 and later
+(esphome/esphome#24557).
 
 ## Runtime
 

@@ -194,7 +194,7 @@ late = cg.LatePvariable(id_)
 cg.add(late.var.set_name(cg.LogStringLiteral(id_.id)))
 ...
 plan = await automation.plan_automation(func_args, conf)
-script_class = late.id.type  # actions that wait: keep the mode's class
+script_class = late.id.type  # the mode's class unless direct; the shared-mode check is left out here
 ctor_args = []
 if not plan.direct:
     plan.build(late.var)

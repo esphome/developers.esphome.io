@@ -165,11 +165,12 @@ must come before a global emitted earlier, such as `late.global_slot.add` for a 
 ### Objects whose class is known later
 
 `cg.Pvariable` and `cg.new_Pvariable` need the object's class up front. Sometimes the class depends on code that is only
-generated afterwards, while that code must already refer to the object. A script, for example, is a `FunctionScript`
-templated on a generated function when all of its actions are inline (a queued one is a `FunctionPointerScript`
-given the function in its constructor), and otherwise the class of its mode (such as
-`SingleScript` or `QueueingScript`) with an `Automation`; which one is only known after its actions are built, and
-those actions can execute or stop the script itself.
+generated afterwards, while that code must already refer to the object. A script, for example, can be a
+`FunctionScript` templated on a generated function when all of its actions are inline (a queued one is a
+`FunctionPointerScript` given the function in its constructor), and otherwise is the class of its mode (such as
+`SingleScript` or `QueueingScript`) with an `Automation`. A script with inline actions still keeps an `Automation`
+when it has a manual automation id, or when another script with the same mode and parameter types needs one. Which
+class it gets is only known after its actions are built, and those actions can execute or stop the script itself.
 
 `cg.LatePvariable(id_)` registers the variable at once and reserves its place in the globals and in `setup()`:
 
@@ -183,8 +184,8 @@ those actions can execute or stop the script itself.
 
 Abridged from the script component (esphome/esphome#22037, on the helpers of esphome/esphome#23309), where `template`
 holds the script's parameter types. `automation.plan_automation()` builds the actions first; `plan.direct` says whether
-every action is inline, and the caller then emits them either as one function (`plan.run_function()`) or as an
-`Automation` on the script (`plan.build()`):
+it can run as a function (every action inline and no manual automation id), and the caller then emits them either as
+one function (`plan.run_function()`) or as an `Automation` on the script (`plan.build()`):
 
 ```python
 id_ = conf[CONF_ID].copy()

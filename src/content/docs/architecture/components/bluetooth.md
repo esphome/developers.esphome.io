@@ -390,4 +390,7 @@ uint16_t mtu = esp32_ble_server::global_ble_server->get_client_mtu(conn_id);
 size_t max_value_len = mtu - 3;  // the ATT notification header takes 3 bytes
 ```
 
-The server keeps one MTU per connected client and resets it to 23 when that client connects or disconnects. `get_client_mtu()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24612).
+The value is always 23 inside `on_connect`, because the MTU exchange comes later, and inside `on_disconnect`, because
+the client has already been removed. Read it when you are about to send instead.
+
+`get_client_mtu()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24612).

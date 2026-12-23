@@ -216,7 +216,8 @@ Use `cg.new_Pvariable` whenever the class is known when the object is created; u
 not. Every `LatePvariable` must be defined, and code in `setup()` may only use its pointer, not the object, before its
 place there.
 
-`cg.static_function` and `cg.LatePvariable` are available in ESPHome 2027.1.0 and later (esphome/esphome#23309).
+`cg.LatePvariable` and the `add_global_` argument of `cg.static_function` are available in ESPHome 2027.1.0 and later
+(esphome/esphome#23309); `cg.static_function` itself is available since 2026.10.0.
 
 ### Static buffers
 

@@ -588,8 +588,8 @@ When the source is a sensor, its flash listener block calls the entity's `publis
 source pointer, no `Component` part and no slot in the component list, and nothing is allocated. The block is installed
 before any component's `setup()` runs, so the entity sees every state the source publishes, including the first. Any
 other source with the same `float` state callback, such as a `number::Number`, still works through its
-`add_on_state_callback`. `text_sensor.follow_text_sensor()` does the same for text sensors and any source with a
-`const std::string &` state callback.
+`add_on_state_callback`, registered at run time. `text_sensor.follow_text_sensor()` always registers that way, for text
+sensors and any other source with a `const std::string &` state callback.
 
 For a hub or a source with a different callback, describe the callback with `FollowEntity` from
 `esphome.core.entity_helpers`: the method name, its parameters and the value to publish. Arguments after the source

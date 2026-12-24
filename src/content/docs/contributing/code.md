@@ -722,8 +722,8 @@ or `1ULL << n` for a 64-bit register. `assign_bits()` is available in ESPHome
 ### Smart pointers shared between tasks
 
 When one task replaces a `std::shared_ptr` or `std::weak_ptr` member while another task copies or locks it, use
-`locked_copy()`, `locked_lock()` and `locked_replace()` (`esphome/core/helpers.h`) with one file-level `Mutex` per
-component. Without the lock the copy is undefined: the assignment can free the old control block while the other task
+`locked_copy()`, `locked_lock()`, `locked_replace()` and `locked_take()` (`esphome/core/helpers.h`) with one file-level
+`Mutex` per component. Without the lock the copy is undefined: the assignment can free the old control block while the other task
 still uses it.
 
 ```cpp

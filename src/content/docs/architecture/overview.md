@@ -264,7 +264,8 @@ setter can replace (such as `Fan::set_supported_preset_modes()`) checks that ind
 `LockFreeQueue<T, SIZE>` and `EventPool<T, SIZE>` (`esphome/core/lock_free_queue.h` and `esphome/core/event_pool.h`)
 pass pointers from another task or a callback to the main loop. On the original ESP32, the spare instruction RAM
 (IRAM) allows only aligned 32-bit access and a normal `malloc()` never uses it. Both classes can keep their memory
-there through `word_only_alloc()`, so it stops using DRAM. On other targets the same memory is a normal heap buffer.
+there: slot arrays come from `word_only_alloc()` and pooled objects from `word_only_calloc()`. Both use that memory
+while it has room and internal DRAM after that. On other targets the same memory is a normal heap buffer.
 
 For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves to a word-only
 buffer. The slots only ever hold whole pointers, so they are safe in that memory; the indices and the drop counter
@@ -277,9 +278,11 @@ For a pool, the third template parameter is an `EventPoolStorage`:
 - `EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to a word-only buffer. The objects stay in
   internal RAM.
 - `EVENT_POOL_STORAGE_WORD_ONLY` also takes every object from the word-only heap. `T` must then be a trivial type whose
-  size is a whole number of 32-bit words and whose alignment is 4 bytes; a type that breaks either rule fails to compile. The pool zeroes each object a word at a
-  time and never constructs it, destroys it or calls its `release()`. Code may access an object only with `word_load()`
-  and `word_store()`, or copy it in and out of ordinary RAM with `word_copy()` (`esphome/core/word_access.h`).
+  size is a whole number of 32-bit words and whose alignment is 4 bytes (host builds also accept a larger alignment); a
+  type that breaks either rule fails to compile. The pool zeroes an object a word at a time when it first creates it,
+  and never constructs it, destroys it or calls its `release()`. An object that is used again keeps what its last user
+  stored, so set every field that is read. Code may access an object only with `word_load()` and `word_store()`, or
+  copy it in and out of ordinary RAM with `word_copy()` (`esphome/core/word_access.h`).
 
 ```cpp
 // Slots inside the object, as before (the default)
@@ -302,6 +305,8 @@ void MyComponent::setup() {
 ```
 
 `EventPool::warm()` also returns `false` in that case. The defaults compile to the same code as before.
+
+These options are available in ESPHome 2027.1.0 and later (esphome/esphome#24551).
 
 ## Further reading
 

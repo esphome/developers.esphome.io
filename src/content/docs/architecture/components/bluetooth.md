@@ -155,7 +155,13 @@ Without this call, `resolve_irk()` compiles to a stub that returns `false`.
 The `aes_ccm` component provides `aes_ccm::auth_decrypt()` and `aes_ccm::aes128_encrypt_block()` for
 payload formats that encrypt advertisements (BTHome v2, Xiaomi MiBeacon). Both run on a
 self-contained software AES, so they behave identically on every platform and are covered by host
-unit tests. The component does not need Bluetooth. Add `aes_ccm` to your `AUTO_LOAD`:
+unit tests. The component does not need Bluetooth. Load it in the `__init__.py` of your component:
+
+```python
+AUTO_LOAD = ["aes_ccm"]
+```
+
+Then decrypt in C++:
 
 ```cpp
 #include "esphome/components/aes_ccm/aes_ccm.h"

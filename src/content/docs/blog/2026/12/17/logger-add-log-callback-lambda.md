@@ -1,5 +1,5 @@
 ---
-title: "Logger add_log_callback() Takes a Lambda; the (instance, fn) Form Is Deprecated"
+title: "Logger add_log_callback() Takes Any Callable; the (instance, fn) Form Is Deprecated"
 date: 2026-12-17
 authors: bdraco
 ---
@@ -16,7 +16,8 @@ This is not a breaking change today: existing external components keep compiling
 
 **[PR #24442](https://github.com/esphome/esphome/pull/24442): Register log callbacks with bind_method**
 
-The callback is stored in the same two words as before, so flash and RAM do not change. The new form removes the
+The callback is stored in the same two words as before, so RAM does not change. Flash grows by a few bytes in the
+logger's dispatch loop (16 bytes on ESP8266 and 4 bytes on ESP32 in the measured build). The new form removes the
 `static_cast` from every subscriber.
 
 ## Migration Guide

@@ -46,7 +46,7 @@ class MyComponent : public Component {
 ```
 
 | Deprecated | Use | Handler arguments |
-|---|---|---|
+| --- | --- | --- |
 | `add_ip_state_listener(EthernetIPStateListener *)` | `add_ip_state_callback(bind_method<&MyComponent::on_ip_>(this))` | `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2` |
 | `add_connect_state_listener(EthernetConnectStateListener *)` | `add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this))` | `bool connected` |
 | `add_active_interface_listener(ActiveInterfaceListener *)` | `add_active_interface_callback(bind_method<&MyComponent::on_active_interface_>(this))` | `network::NetworkInterface interface` |

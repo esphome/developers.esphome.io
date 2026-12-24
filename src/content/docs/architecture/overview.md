@@ -267,8 +267,8 @@ The ESP8266 differs in these ways:
   check keeps clear.
 - When the Arduino core's own IRAM heap is enabled (`MMU_IRAM_HEAP`), that heap already uses this memory, and
   `word_only_calloc()` takes its zeroed block from `malloc()` instead.
-- `word_only_iram_free()` returns how many bytes of spare IRAM are still free (0 on other platforms), for example to
-  log in `dump_config()`.
+- `word_only_iram_free()` returns how many bytes of spare IRAM are still free, for example to log in `dump_config()`.
+  It is always 0 on other platforms and with `MMU_IRAM_HEAP`, where it does not mean that the IRAM is full.
 
 Code must access the buffer only as whole 32-bit words, on every path, because the same code runs whether the buffer
 is in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; each is a single 32-bit

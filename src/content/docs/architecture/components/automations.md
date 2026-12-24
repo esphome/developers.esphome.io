@@ -292,9 +292,9 @@ await automation.build_grouped_callback_automations(
 - `watched` gets the parent and returns the value the filter reads; `last_type` is the type of the kept copy
   (by default the type of the first of `args`, else `cg.bool_`).
 - The edge filters are `automation.ENTERED` (edge into true), `automation.LEFT` (edge out of true) and
-  `automation.enters(X)` (edge into the value X, of any type; a non-bool X needs `last_type` or `args`). Edges on the
-  same watched value share one copy, so the on_play, on_pause and on_idle of a media player keep one previous state
-  between them. The copy starts at zero, so `enters(X)` with X equal to zero does not run on the first publish.
+  `automation.enters(X)` (edge into the value X; a non-bool X needs `last_type` or `args`, and pointer types are
+  rejected). Edges with the same watched value and copy type share one copy, so the on_play, on_pause and on_idle of a
+  media player keep one previous state between them. The copy starts at zero, so `enters(X)` with X equal to zero does not run on the first publish.
 - `CHANGE_TRIGGER.changed` runs on any change and keeps one copy per automation (text is watched as a null-terminated
   `const char *` and compared as text). It renders as `esphome::internal::change_trigger::changed()` from
   `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for it. A non-owning `last_type` such as `StringRef` points at
@@ -317,7 +317,7 @@ await automation.build_grouped_callback_automations(
 - Edge copies are stored before any automation runs, and each edge automation runs only while its value is still the
   one this call read. An action that publishes again from inside the callback runs the generated function inside this
   one, which runs every edge it sees; the outer call then skips the edges whose value has moved, so none is lost and
-  none runs twice.
+  none runs twice. If the value moved away and came back, the outer call still runs its edge, as the value entered twice.
 
 These are available in ESPHome 2027.1.0 and later: the builder
 ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)), `params`

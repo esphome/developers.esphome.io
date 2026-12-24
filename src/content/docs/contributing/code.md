@@ -364,7 +364,8 @@ Choose containers carefully on embedded systems:
    `StaticRingBuffer<T, N>` holds `N` elements inline, and `FixedRingBuffer<T>` allocates its capacity once with
    `init()`. Both have `push()`, `pop()`, `front()`, `size()`, `empty()`, `clear()` and iteration from oldest to newest;
    `push()` returns false when the buffer is full. `StaticRingBuffer` also has `push_front()`, for a queue that puts
-   work back to run next (ESPHome 2026.12.0 and later, esphome/esphome#22262).
+   work back to run next (ESPHome 2026.12.0 and later, esphome/esphome#22262). To pass pointers between tasks, see
+   [Queue slots in word-only memory](/architecture/overview/#queue-slots-in-word-only-memory).
 
     ```cpp
     // Good - one allocation in setup(), none after

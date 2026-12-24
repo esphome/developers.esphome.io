@@ -78,9 +78,10 @@ until 2027.7.0. Call it from `to_code` once for each `add_ip_state_callback()`.
 grep -rnE 'Ethernet(IPState|ConnectState)Listener|ActiveInterfaceListener|add_(ip_state|connect_state|active_interface)_listener|register_(connect_state|active_interface)_listener|request_ethernet_ip_state_listener' your_component/
 ```
 
-The `add_*_callback()` methods and `network.request_active_interface_listener()` are available in ESPHome 2027.1.0 and
-later ([esphome/esphome#24456](https://github.com/esphome/esphome/pull/24456),
-[esphome/esphome#24457](https://github.com/esphome/esphome/pull/24457)).
+The `add_*_callback()` methods and the `request_*_listener()` helpers shown above are available in ESPHome 2027.1.0
+and later ([esphome/esphome#24456](https://github.com/esphome/esphome/pull/24456),
+[esphome/esphome#24457](https://github.com/esphome/esphome/pull/24457),
+[esphome/esphome#24458](https://github.com/esphome/esphome/pull/24458)).
 
 ## Questions?
 

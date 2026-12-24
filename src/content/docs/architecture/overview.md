@@ -207,9 +207,10 @@ buffer = cg.word_only_buffer(config[CONF_ID], words)
 cg.add(var.set_buffer(buffer))
 ```
 
-On the original ESP32 the buffer is allocated at run time, so it is `nullptr` if internal RAM is full. Check it in
-`setup()` and mark the component failed. `cg.word_only_heap_used(psram=...)` tells the Python side which of the two
-it picked.
+On the original ESP32, and for a PSRAM buffer, the returned expression allocates each time it runs, so pass it to one
+setter only. It is `nullptr` when the allocation fails: check it in `setup()` and mark the component failed.
+`cg.word_only_heap_used(psram=...)` returns `True` when the buffer comes from `word_only_alloc()`, that is, on the
+original ESP32 unless it is a PSRAM buffer.
 
 In C++, `word_only_alloc<T>(count)` and `word_only_calloc(words)` (`esphome/core/word_access.h`) allocate the same
 memory directly: `count` zeroed `uint32_t` or pointer elements, from the 32-bit-only IRAM heap first on the original
@@ -228,7 +229,9 @@ void MyComponent::setup() {
 }
 ```
 
-Code may access a word-only buffer only through these helpers, or as whole `uint32_t` values and pointers:
+Access the `uint32_t` data in a word-only buffer only through these helpers. The compiler may turn a plain
+`buffer[i] & 0xFF` into a byte load, and a plain loop into `memcpy()` or `memset()`. Only a slot that holds a pointer
+may also be read or written directly, as one whole pointer:
 
 - `word_load(ptr)` and `word_store(ptr, value)` read and write one 32-bit word. On Xtensa each is a single `l32i` or
   `s32i` in inline assembly, so the compiler can never split it into smaller accesses or merge it with others.

@@ -299,6 +299,10 @@ await automation.build_grouped_callback_automations(
   bytes leave it dangling. The `const char *` copy keeps the pointer, not the text: the text must stay unchanged until
   the watched value points somewhere else. In both cases a buffer rewritten in place compares equal to itself and the
   change is not reported.
+- The kept copy is a function-local static, so it starts at zero (`false`, `0`, an empty `StringRef`, `nullptr`), not
+  at the parent's value. The first callback compares against that: `entered` fires if the watched value is already
+  true, `left` cannot fire, and `changed` fires unless the first value is zero or empty text. A `Trigger` class that
+  seeds its copy from the parent, as in the `TurnOnTrigger` example below, compares against the value at construction instead.
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
   `{parent}`. It is tested after the filter.

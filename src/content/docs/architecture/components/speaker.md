@@ -202,16 +202,18 @@ so the drain cannot cut off audio still on its way or cancel the start. It also 
 
 Some DACs and amplifiers with a built-in DSP (for example the TI TAS58xx family) only accept writes to their mixer, EQ
 or other DSP memory while the I2S clocks are running, and may lose that state again when the clocks stop. Writing that
-configuration in `setup()` is not reliable, so `audio_dac::AudioDac` provides an optional hook:
+configuration in `setup()` is not reliable, so `audio_dac::AudioDac` provides two optional hooks:
 
 ```cpp
 virtual void on_audio_started() {}
+virtual void on_audio_started(uint32_t sample_rate) { this->on_audio_started(); }
 ```
 
-If your speaker drives a linked `audio_dac`, call this hook from the main loop once your audio clocks are running and
-stable - for example, when the state changes to `STATE_RUNNING` after the I2S channel has been enabled. Call it every
-time playback starts, not only the first time. Guard the call with `USE_AUDIO_DAC` so builds without an audio DAC are
-unchanged:
+If your speaker drives the DACs named in its `audio_dac` option, call `notify_audio_dacs_started_()` from the main loop
+once your audio clocks are running and stable - for example, when the state changes to `STATE_RUNNING` after the I2S
+channel has been enabled. It calls `on_audio_started(sample_rate)` on each of those DACs with the sample rate of
+`audio_stream_info_`, which should be the rate your clocks run at. Call it every time playback starts, not only the
+first time. Guard the call with `USE_AUDIO_DAC` so builds without an audio DAC are unchanged:
 
 ```cpp
 void MySpeaker::loop() {
@@ -219,9 +221,7 @@ void MySpeaker::loop() {
   if (this->clocks_just_started_()) {
     this->state_ = speaker::STATE_RUNNING;
 #ifdef USE_AUDIO_DAC
-    if (this->audio_dac_ != nullptr) {
-      this->audio_dac_->on_audio_started();
-    }
+    this->notify_audio_dacs_started_();
 #endif  // USE_AUDIO_DAC
   }
 }
@@ -231,4 +231,10 @@ Do not call it from a FreeRTOS task. The DAC may run I2C transactions or change 
 those are only safe on the main loop. The `i2s_audio` speaker already calls it this way.
 
 If you are writing an `audio_dac` component, override `on_audio_started()` to write any configuration that needs a
-running clock. The default does nothing, so existing DACs need no changes.
+running clock. If that configuration depends on the sample rate, such as EQ filter coefficients, override
+`on_audio_started(uint32_t sample_rate)` instead. Its default calls `on_audio_started()`, so existing DACs need no
+changes. A speaker that calls `on_audio_started()` itself does not reach a DAC that overrides only the overload, so
+such a DAC also overrides `on_audio_started()` if it must work with those speakers.
+
+`notify_audio_dacs_started_()` is available in ESPHome 2026.11.0 and later (esphome/esphome#21260), and
+`on_audio_started(uint32_t sample_rate)` in ESPHome 2027.1.0 and later (esphome/esphome#24720).

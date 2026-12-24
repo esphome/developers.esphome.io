@@ -230,13 +230,15 @@ cg.word_only_feature("USE_MY_COMPONENT_WORD_ONLY_POOL", 84, count=32)
 cg.word_only_reserve(132, count=2)
 ```
 
-- `cg.word_only_feature(define, nbytes, *, count=1, psram=False)` asks for `define`. Calls for the same define add
-  up.
+- `cg.word_only_feature(define, nbytes, *, count=1, min_count=None, psram=False)` asks for `define`. Calls for the
+  same define add up.
+- Pass `min_count` when the feature is still worth it with only part of its blocks in IRAM. It is then on when that
+  many blocks fit, and the blocks that do not fit go to DRAM. Without it, every block must fit.
 - `cg.word_only_reserve(nbytes, *, count=1, psram=False)` counts memory that is always allocated from this heap, so
   the features are only granted what is left. `cg.word_only_buffer()`, which creates one buffer in this heap that is
   never freed, counts it this way itself, so its size (in 32-bit words) must be a plain `int` too.
-- `nbytes` and `count` must be plain, non-negative `int` values, worked out in Python. Anything else fails at code
-  generation, on every platform.
+- `nbytes`, `count` and `min_count` must be plain, non-negative `int` values, worked out in Python. Anything else
+  fails at code generation, on every platform.
 - Pass `psram=True` when the data goes to PSRAM on boards that have it. When PSRAM is enabled, the feature is then
   never on and the reserved memory is not counted.
 
@@ -280,7 +282,8 @@ How the build decides:
   PlatformIO builds, the define is never set.
 - After linking, the build reads the free IRAM from the ELF file. The reserved memory and a 2 KB margin for the
   heap's own data come first. Then each feature is turned on, in the order it was requested, if it still fits. A
-  feature that does not fit is off, and a later, smaller one can still be on.
+  feature that does not fit is off, and a later, smaller one can still be on. With `min_count`, only that part has to
+  fit; a feature that fits partly takes all the IRAM left, so later ones are off.
 - Each block counts its size (at least 12 bytes), plus 12 bytes when heap poisoning is enabled and 4 when heap task
   tracking is enabled. The heap rounds that up to its next size class, in steps of up to 1/8 of the size, or up to
   1/16 when more than about 16 KB of IRAM is free. A 4 byte heap header comes on top.
@@ -302,7 +305,7 @@ INFO Word-only IRAM: 23116 B free after code, 712 B reserved, 2048 B margin; USE
 
 The word-only allocator, `word_copy()` and `cg.word_only_buffer()` (esphome/esphome#24548), and
 `cg.word_only_feature()` and `cg.word_only_reserve()` (esphome/esphome#24557), are available in ESPHome 2027.1.0 and
-later.
+later. `min_count` was added in the same release (esphome/esphome#24739).
 
 ## Runtime
 

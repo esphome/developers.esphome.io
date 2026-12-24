@@ -302,7 +302,8 @@ await automation.build_grouped_callback_automations(
 - The kept copy is a function-local static, so it starts at zero (`false`, `0`, an empty `StringRef`, `nullptr`), not
   at the parent's value. The first callback compares against that: `entered` fires if the watched value is already
   true, `left` cannot fire, and `changed` fires unless the first value is zero or empty text. A `Trigger` class that
-  seeds its copy from the parent, as in the `TurnOnTrigger` example below, compares against the value at construction instead.
+  seeds its copy from the parent, as in the `TurnOnTrigger` example below, compares against the value at construction
+  instead.
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
   `{parent}`. It is tested after the filter.

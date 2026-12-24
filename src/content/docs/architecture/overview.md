@@ -199,7 +199,8 @@ pool for code and data, so their spare IRAM is already normal heap.
 `cg.word_only_buffer(owner, words)` returns a `uint32_t *` buffer of `words` words, all zero. On the original ESP32 it
 comes from the 32-bit-only IRAM heap, or from internal DRAM when that heap is full. On every other target it is the
 same static buffer that `cg.static_buffer(owner, cg.uint32, words)` gives. With `psram=True`, a build with PSRAM enabled
-gets a PSRAM buffer instead, as with `cg.static_buffer()`:
+gets a PSRAM buffer instead, as with `cg.static_buffer()`. `words` is a Python `int` of at least 1; anything else is a
+code generation error:
 
 ```python
 buffer = cg.word_only_buffer(config[CONF_ID], words)
@@ -241,6 +242,8 @@ uint32_t value = word_load(&this->buffer_[i]);
 
 Never use `memcpy()`, `memset()`, string functions or a byte pointer on the buffer, because they may access single
 bytes. Never hand it to DMA, and never pass it to SDK or library code, which may read it byte by byte.
+
+These helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#24548).
 
 ### Static lists
 

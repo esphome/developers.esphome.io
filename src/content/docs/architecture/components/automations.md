@@ -386,18 +386,21 @@ class ReleaseTrigger final : public Trigger<uint32_t> {
  public:
   explicit ReleaseTrigger(MyComponent *parent) {
     parent->add_on_state_callback([this](bool state) {
+      if (state == this->on_)
+        return;
+      this->on_ = state;
       const uint32_t now = millis();
-      if (state && this->on_since_ == 0) {
+      if (state) {
         this->on_since_ = now;
-      } else if (!state && this->on_since_ != 0) {
+      } else {
         this->trigger(now - this->on_since_);
-        this->on_since_ = 0;
       }
     });
   }
 
  protected:
-  uint32_t on_since_{0};  // 0 while off
+  uint32_t on_since_{0};
+  bool on_{false};
 };
 ```
 

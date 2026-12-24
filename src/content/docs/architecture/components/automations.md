@@ -294,8 +294,7 @@ await automation.build_grouped_callback_automations(
 - The edge filters are `automation.ENTERED` (edge into true), `automation.LEFT` (edge out of true) and
   `automation.enters(X)` (edge into the value X; a non-bool X needs `last_type` or `args`, and pointer types are
   rejected). Edges with the same watched value and copy type share one copy, so the on_play, on_pause and on_idle of a
-  media player keep one previous state between them. The copy starts at zero, so `enters(X)` with X equal to zero does
-  not run on the first publish.
+  media player keep one previous state between them.
 - `automation.CHANGE_TRIGGER.changed` runs on any change and keeps one copy per automation (text is watched as a
   null-terminated `const char *` and compared as text). It renders as `esphome::internal::change_trigger::changed()`
   from `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for it. A non-owning `last_type`
@@ -303,6 +302,11 @@ await automation.build_grouped_callback_automations(
   change replaces the copy: freed bytes leave it dangling. The `const char *` copy keeps the pointer, not the text: the
   text must stay unchanged until the watched value points somewhere else. In both cases a buffer rewritten in place
   compares equal to itself and the change is not reported.
+- The kept copy is a function-local static, so it starts at zero (`false`, `0`, an empty `StringRef`, `nullptr`), not
+  at the parent's value. The first callback compares against that: `ENTERED` fires if the watched value is already
+  true, `LEFT` cannot fire, `enters(X)` fires if the value is already X and X is not zero, and `changed` fires unless
+  the first value is zero or empty text. A `Trigger` class that seeds its copy from the parent in its constructor
+  compares against the value at construction instead.
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
   `{parent}`. It is tested after the filter.
@@ -334,15 +338,15 @@ Use this when the trigger needs **mutable state beyond a single `Automation*` po
 Declare the trigger class and reference it in the schema:
 
 ```python
-TurnOnTrigger = my_ns.class_(
-    "TurnOnTrigger", automation.Trigger.template()
+ReleaseTrigger = my_ns.class_(
+    "ReleaseTrigger", automation.Trigger.template(cg.uint32)
 )
 
 CONFIG_SCHEMA = cv.Schema({
     cv.GenerateID(): cv.declare_id(MyComponent),
-    cv.Optional(CONF_ON_TURN_ON): automation.validate_automation(
+    cv.Optional(CONF_ON_RELEASE): automation.validate_automation(
         {
-            cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(TurnOnTrigger),
+            cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(ReleaseTrigger),
         }
     ),
 }).extend(cv.COMPONENT_SCHEMA)
@@ -353,18 +357,17 @@ In `to_code`, use `build_automation`:
 ```python
 async def to_code(config: ConfigType) -> None:
     var = await cg.new_component(config)
-    for conf in config.get(CONF_ON_TURN_ON, []):
+    for conf in config.get(CONF_ON_RELEASE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
-        await automation.build_automation(trigger, [], conf)
+        await automation.build_automation(trigger, [(cg.uint32, "duration")], conf)
 ```
 
 Several such triggers on one parent go in a module-level `_TRIGGER_AUTOMATIONS` tuple of `(conf_key, args)` pairs. `build_trigger_automations` instantiates each entry's class from its `CONF_TRIGGER_ID`, passing `var` to the constructor (nothing when `var` is `None`), and builds the automations:
 
 ```python
 _TRIGGER_AUTOMATIONS = (
-    (CONF_ON_TURN_ON, []),
-    (CONF_ON_TURN_OFF, []),
-    (CONF_ON_SPEED_SET, [(cg.int_, "x")]),
+    (CONF_ON_RELEASE, [(cg.uint32, "duration")]),
+    (CONF_ON_DOUBLE_CLICK, []),
 )
 
 
@@ -375,27 +378,33 @@ async def to_code(config: ConfigType) -> None:
 
 #### C++
 
-Define the trigger class in `automation.h`. This example shows the class mechanics with an off-to-on trigger that keeps mutable state (`last_on_`); a new edge trigger like this one should use [grouped callback automations](#triggers-that-fire-on-a-change-or-an-edge) instead:
+Define the trigger class in `automation.h`. This example fires on release with how long the parent was on, so it
+keeps the time the parent turned on (`on_since_`):
 
 ```cpp
-class TurnOnTrigger final : public Trigger<> {
+class ReleaseTrigger final : public Trigger<uint32_t> {
  public:
-  explicit TurnOnTrigger(MyComponent *parent) : parent_(parent) {
+  explicit ReleaseTrigger(MyComponent *parent) {
     parent->add_on_state_callback([this](bool state) {
-      if (state && !this->last_on_)
-        this->trigger();
-      this->last_on_ = state;
+      const uint32_t now = millis();
+      if (state && this->on_since_ == 0) {
+        this->on_since_ = now;
+      } else if (!state && this->on_since_ != 0) {
+        this->trigger(now - this->on_since_);
+        this->on_since_ = 0;
+      }
     });
-    this->last_on_ = parent->get_state();
   }
 
  protected:
-  MyComponent *parent_;
-  bool last_on_;
+  uint32_t on_since_{0};  // 0 while off
 };
 ```
 
-The trigger needs to track mutable state (`last_on_`) across callback invocations. A forwarder struct must contain only a single `Automation*` field -- it cannot store extra state. When the trigger logic requires additional fields, use a `Trigger` subclass instead. The `Trigger` base class manages the connection to the `Automation` object.
+The trigger needs to track mutable state (`on_since_`) across callback invocations, and the grouped form keeps only a
+copy of the watched value, not a time. A forwarder struct must contain only a single `Automation*` field -- it cannot
+store extra state. When the trigger logic requires additional fields, use a `Trigger` subclass instead. The `Trigger`
+base class manages the connection to the `Automation` object.
 
 #### Triggers that are components
 

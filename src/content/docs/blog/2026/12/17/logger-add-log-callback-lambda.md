@@ -30,6 +30,9 @@ logger::global_logger->add_log_callback(
 
 // After
 logger::global_logger->add_log_callback(bind_method<&MyComponent::on_log>(this));
+
+// The member it binds, in MyComponent
+void on_log(uint8_t level, const char *tag, const char *message, size_t message_len);
 ```
 
 Keep calling `logger.request_log_listener()` from `to_code`, once per callback. Without a slot, `add_log_callback()`

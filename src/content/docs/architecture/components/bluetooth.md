@@ -152,10 +152,22 @@ Without this call, `resolve_irk()` compiles to a stub that returns `false`.
 
 ### Encrypted advertisements
 
-`ble_device_base/ble_aes_ccm.h` provides `aes_ccm_auth_decrypt()` and `aes128_encrypt_block()` for
+The `aes_ccm` component provides `aes_ccm::auth_decrypt()` and `aes_ccm::aes128_encrypt_block()` for
 payload formats that encrypt advertisements (BTHome v2, Xiaomi MiBeacon). Both run on a
 self-contained software AES, so they behave identically on every platform and are covered by host
-unit tests.
+unit tests. The component does not need Bluetooth. Add `aes_ccm` to your `AUTO_LOAD`:
+
+```cpp
+#include "esphome/components/aes_ccm/aes_ccm.h"
+
+// BTHome: 13 byte nonce, no associated data, 4 byte tag
+if (!aes_ccm::auth_decrypt(this->bindkey_, nonce, sizeof(nonce), nullptr, 0, ciphertext, size, plaintext, tag, 4))
+  return false;
+```
+
+The `aes_ccm` component is available in ESPHome 2027.1.0 and later (esphome/esphome#24749). Before that, the
+functions were `aes_ccm_auth_decrypt()` and `aes128_encrypt_block()` in `ble_device_base/ble_aes_ccm.h`. The old
+names are deprecated and will be removed in ESPHome 2027.7.0.
 
 ### Xiaomi MiBeacon devices
 

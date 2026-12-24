@@ -301,15 +301,16 @@ await automation.build_grouped_callback_automations(
   change is not reported.
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
-  `{parent}`. It is tested in the generated function, after the filter.
+  `{parent}`. It is tested after the filter.
 - `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. Every
   list used, the builder's included, must take a `void()` callback, as the generated function takes no arguments. Entries
   are built in entry order, so a lambda can name the `automation_id` of an earlier entry's automation, and each list is
   registered once.
-- Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`; one
-  automation without a filter or `when` is registered directly.
+- Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`. A list
+  with a single automation that has no filter registers it directly, with or without a `when`.
 
-This was added in [esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285).
+It is available in ESPHome 2027.1.0 and later
+([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)).
 
 ### Trigger class method
 

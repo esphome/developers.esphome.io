@@ -172,6 +172,72 @@ the same hardware stop.
   `save = false` to skip persisting the state to flash.
 - `LOG_COVER(prefix, type, obj)`: a convenience macro for `dump_config()` that logs the cover in the standard format.
 
+## Position calibration
+
+A cover that works out its position from how long its motor has run assumes that the cover moves at a constant speed.
+Many covers do not: a roller shutter moves faster as the roll on its drum grows. `cover::PositionCalibration` lets
+the user correct this with the `position_calibration` option, a list of measured points written `time -> position`,
+such as `50% -> 30%`: after 50% of the full travel time, counted from fully closed, the cover is 30% open.
+
+To offer the option, extend the schema with `cover.POSITION_CALIBRATION_SCHEMA` and call
+`cover.add_position_calibration()` in `to_code`:
+
+```python
+CONFIG_SCHEMA = (
+    cover.cover_schema(MyCover)
+    .extend(cover.POSITION_CALIBRATION_SCHEMA)
+    .extend(cv.COMPONENT_SCHEMA)
+)
+
+
+async def to_code(config):
+    var = await cover.new_cover(config)
+    await cg.register_component(var, config)
+    cover.add_position_calibration(var, config)
+```
+
+The schema checks that the points rise strictly in both time and position, between 0% and 100%.
+`add_position_calibration()` does nothing when the option is not set. Otherwise it defines
+`USE_COVER_POSITION_CALIBRATION`, stores the points in a PROGMEM table with `0% -> 0%` and `100% -> 100%` added, and
+passes the table to the cover's `set_position_calibration()`. Covers with the same points share one table.
+
+In C++, the cover holds a `cover::PositionCalibration` and declares that setter. The setter needs the `#ifdef`, as
+`Point` and `set_points()` exist only with the define. The member does not: without the define the helper is an empty
+class, and `[[no_unique_address]]` keeps it from taking space in the cover.
+
+```cpp
+#include "esphome/components/cover/position_calibration.h"
+
+class MyCover : public cover::Cover, public Component {
+ public:
+#ifdef USE_COVER_POSITION_CALIBRATION
+  void set_position_calibration(const cover::PositionCalibration::Point *points) {
+    this->position_calibration_.set_points(points);
+  }
+#endif
+
+ protected:
+  [[no_unique_address]] cover::PositionCalibration position_calibration_;
+};
+```
+
+Where the cover updates its position from the elapsed time, it calls `advance(position, travel)`. `travel` is the
+share of the full travel time that has passed, negative when closing. From `time_based`:
+
+```cpp
+const uint32_t now = millis();
+this->position =
+    this->position_calibration_.advance(this->position, dir * (now - this->last_recompute_time_) / action_dur);
+```
+
+`advance()` returns a position kept within `[0, 1]`. Without points, it returns `clamp(position + travel, 0, 1)`, the
+constant speed step. With points, it converts `position` to a share of the travel time, adds `travel` and converts
+the result back to a position. `position` stays the only state the cover stores, publishes and restores, and the same
+points serve both directions, whatever their durations.
+
+`time_based`, `feedback`, `endstop` and `current_based` use it. `PositionCalibration` is available in ESPHome
+202X.X.X and later (esphome/esphome#XXXXX).
+
 ## Exposing multiple covers from one component
 
 Hardware sometimes drives more than one cover from a single controller - a multi-channel blind/shutter controller hub

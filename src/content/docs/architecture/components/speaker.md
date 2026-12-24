@@ -231,10 +231,8 @@ Do not call it from a FreeRTOS task. The DAC may run I2C transactions or change 
 those are only safe on the main loop. The `i2s_audio` speaker already calls it this way.
 
 If you are writing an `audio_dac` component, override `on_audio_started()` to write any configuration that needs a
-running clock. If that configuration depends on the sample rate, such as EQ filter coefficients, override
-`on_audio_started(uint32_t sample_rate)` instead. Its default calls `on_audio_started()`, so existing DACs need no
-changes. A speaker that calls `on_audio_started()` itself does not reach a DAC that overrides only the overload, so
-such a DAC also overrides `on_audio_started()` if it must work with those speakers.
+running clock. If the component needs the stream sample rate, override `on_audio_started(uint32_t sample_rate)`
+instead. By default `on_audio_started()` is called, so existing DACs need no changes.
 
 `notify_audio_dacs_started_()` is available in ESPHome 2026.11.0 and later (esphome/esphome#21260), and
 `on_audio_started(uint32_t sample_rate)` in ESPHome 2027.1.0 and later (esphome/esphome#24720).

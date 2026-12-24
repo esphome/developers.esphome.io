@@ -48,7 +48,7 @@ class MyComponent : public Component {
 ```
 
 | Deprecated | Use | Handler arguments |
-|---|---|---|
+| --- | --- | --- |
 | `add_ip_state_listener(WiFiIPStateListener *)` | `add_ip_state_callback(bind_method<&MyComponent::on_ip_>(this))` | `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2` |
 | `add_scan_results_listener(WiFiScanResultsListener *)` | `add_scan_results_callback(bind_method<&MyComponent::on_scan_>(this))` | `const wifi_scan_vector_t<WiFiScanResult> &results` |
 | `add_connect_state_listener(WiFiConnectStateListener *)` | `add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this))` | `StringRef ssid, std::span<const uint8_t, 6> bssid` |

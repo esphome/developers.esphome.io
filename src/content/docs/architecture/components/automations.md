@@ -294,14 +294,15 @@ await automation.build_grouped_callback_automations(
 - The edge filters are `automation.ENTERED` (edge into true), `automation.LEFT` (edge out of true) and
   `automation.enters(X)` (edge into the value X; a non-bool X needs `last_type` or `args`, and pointer types are
   rejected). Edges with the same watched value and copy type share one copy, so the on_play, on_pause and on_idle of a
-  media player keep one previous state between them. The copy starts at zero, so `enters(X)` with X equal to zero does not run on the first publish.
-- `CHANGE_TRIGGER.changed` runs on any change and keeps one copy per automation (text is watched as a null-terminated
-  `const char *` and compared as text). It renders as `esphome::internal::change_trigger::changed()` from
-  `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for it. A non-owning `last_type` such as `StringRef` points at
-  the watched value's bytes, which must stay valid and unchanged until the next state change replaces the copy: freed
-  bytes leave it dangling. The `const char *` copy keeps the pointer, not the text: the text must stay unchanged until
-  the watched value points somewhere else. In both cases a buffer rewritten in place compares equal to itself and the
-  change is not reported.
+  media player keep one previous state between them. The copy starts at zero, so `enters(X)` with X equal to zero does
+  not run on the first publish.
+- `automation.CHANGE_TRIGGER.changed` runs on any change and keeps one copy per automation (text is watched as a
+  null-terminated `const char *` and compared as text). It renders as `esphome::internal::change_trigger::changed()`
+  from `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for it. A non-owning `last_type`
+  such as `StringRef` points at the watched value's bytes, which must stay valid and unchanged until the next state
+  change replaces the copy: freed bytes leave it dangling. The `const char *` copy keeps the pointer, not the text: the
+  text must stay unchanged until the watched value points somewhere else. In both cases a buffer rewritten in place
+  compares equal to itself and the change is not reported.
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
   `{parent}`. It is tested after the filter.
@@ -317,7 +318,7 @@ await automation.build_grouped_callback_automations(
 - Edge copies are stored before any automation runs, and each edge automation runs only while its value is still the
   one this call read. An action that publishes again from inside the callback runs the generated function inside this
   one, which runs every edge it sees; the outer call then skips the edges whose value has moved, so none is lost and
-  none runs twice. If the value moved away and came back, the outer call still runs its edge, as the value entered twice.
+  none runs twice. If the value moved away and came back, the outer call still runs its edge: it entered twice.
 
 These are available in ESPHome 2027.1.0 and later: the builder
 ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)), `params`
@@ -598,7 +599,7 @@ pending).
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
 | Component stops its automation | `build_trigger_target` | `template switch turn_on_action` -- `write_state()` stops the previous `TriggerTarget<>` before it triggers the next ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136), pending) |
-| Previous value or edge (on_turn_on, on_speed_set) | Grouped callback automations | `light on_turn_on` -- `automation.ENTERED` keeps one bool per watched value ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)) |
+| Previous value or edge (on_turn_on, on_speed_set) | Grouped callback automations | `light on_turn_on` -- `automation.ENTERED` keeps one bool per watched value ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285), [esphome/esphome#24710](https://github.com/esphome/esphome/pull/24710)) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |
 
 ### Triggers with short-lived arguments

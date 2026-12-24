@@ -169,6 +169,9 @@ The `aes_ccm` component is available in ESPHome 2027.1.0 and later (esphome/esph
 functions were `aes_ccm_auth_decrypt()` and `aes128_encrypt_block()` in `ble_device_base/ble_aes_ccm.h`. The old
 names are deprecated and will be removed in ESPHome 2027.7.0.
 
+`aes_ccm::encrypt_and_tag()` is the opposite of `auth_decrypt()`, for components that also send. Never use a nonce
+twice with the same key. It is available in ESPHome 2027.1.0 and later (esphome/esphome#24753).
+
 ### Xiaomi MiBeacon devices
 
 A sensor for a Xiaomi device derives from `xiaomi_ble::XiaomiDevice`, or from `xiaomi_ble::XiaomiEncryptedDevice`

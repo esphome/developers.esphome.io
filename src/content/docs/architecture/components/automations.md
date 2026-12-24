@@ -523,6 +523,18 @@ a small template in `automation.h` calls it on `trigger()`. An automation with a
 It is available in ESPHome 2027.1.0 and later ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136),
 pending).
 
+`trigger_if_idle()` runs the automation unless a kept `Automation` is still running from an earlier trigger. Use it
+where a `Trigger` member was asked `is_action_running()` before `trigger()`. An automation made only of inline actions
+is never still running, so it runs every time. The light automation effect calls it from `apply()`, which runs every
+loop, so a sequence with a `delay` finishes before it starts again:
+
+```cpp
+void apply() override { this->sequence_.trigger_if_idle(); }
+```
+
+It is available in ESPHome 2027.1.0 and later
+([esphome/esphome#24383](https://github.com/esphome/esphome/pull/24383)).
+
 ### Entity automations and listeners in flash
 
 Use this for an entity type whose automations and listeners are known at build time, such as a button's `on_press`,

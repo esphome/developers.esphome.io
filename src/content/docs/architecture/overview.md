@@ -266,7 +266,7 @@ The ESP8266 differs in these ways:
 - The spare IRAM starts at the end of the code and ends where the IRAM ends, before the flash cache, which a build
   check keeps clear.
 - When the Arduino core's own IRAM heap is enabled (`MMU_IRAM_HEAP`), that heap already uses this memory, and
-  `word_only_calloc()` is a plain `malloc()`.
+  `word_only_calloc()` takes its zeroed block from `malloc()` instead.
 - `word_only_iram_free()` returns how many bytes of spare IRAM are still free (0 on other platforms), for example to
   log in `dump_config()`.
 

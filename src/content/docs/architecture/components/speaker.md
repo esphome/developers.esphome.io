@@ -209,11 +209,11 @@ virtual void on_audio_started() {}
 virtual void on_audio_started(uint32_t sample_rate) { this->on_audio_started(); }
 ```
 
-If your speaker drives the DACs named in its `audio_dac` option, call `notify_audio_dacs_started_()` from the main loop
-once your audio clocks are running and stable - for example, when the state changes to `STATE_RUNNING` after the I2S
-channel has been enabled. It calls `on_audio_started(sample_rate)` on each of those DACs with the sample rate of
-`audio_stream_info_`, which should be the rate your clocks run at. Call it every time playback starts, not only the
-first time. Guard the call with `USE_AUDIO_DAC` so builds without an audio DAC are unchanged:
+If your speaker drives a linked `audio_dac`, call `notify_audio_dacs_started_()`, which calls
+`on_audio_started(sample_rate)` on each linked DAC. Call it from the main loop once your audio clocks are running and
+stable - for example, when the state changes to `STATE_RUNNING` after the I2S channel has been enabled. Call it every
+time playback starts, not only the first time. Guard the call with `USE_AUDIO_DAC` so builds without an audio DAC are
+unchanged:
 
 ```cpp
 void MySpeaker::loop() {

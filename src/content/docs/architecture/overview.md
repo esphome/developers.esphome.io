@@ -233,12 +233,19 @@ cg.word_only_reserve(132, count=2)
 - `cg.word_only_feature(define, nbytes, *, count=1, min_count=None, psram=False)` asks for `define`. Calls for the
   same define add up.
 - Pass `min_count` when the feature is still worth it with only part of its blocks in IRAM. It is then on when that
-  many blocks fit, and the blocks that do not fit go to DRAM. Without it, every block must fit.
+  many blocks fit, and the blocks that do not fit go to DRAM. Without it, or when it is larger than `count`, every
+  block must fit. When several calls share a define, their minimums add up as well:
+
+  ```python
+  # On when at least 8 of the 32 blocks fit
+  cg.word_only_feature("USE_MY_COMPONENT_WORD_ONLY_POOL", 84, count=32, min_count=8)
+  ```
+
 - `cg.word_only_reserve(nbytes, *, count=1, psram=False)` counts memory that is always allocated from this heap, so
   the features are only granted what is left. `cg.word_only_buffer()`, which creates one buffer in this heap that is
   never freed, counts it this way itself, so its size (in 32-bit words) must be a plain `int` too.
-- `nbytes`, `count` and `min_count` must be plain, non-negative `int` values, worked out in Python. Anything else
-  fails at code generation, on every platform.
+- `nbytes`, `count` and, when given, `min_count` must be plain, non-negative `int` values, worked out in Python.
+  Anything else fails at code generation, on every platform.
 - Pass `psram=True` when the data goes to PSRAM on boards that have it. When PSRAM is enabled, the feature is then
   never on and the reserved memory is not counted.
 

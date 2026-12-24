@@ -719,6 +719,33 @@ The mask is converted to the register's type first. For a register wider than `i
 or `1ULL << n` for a 64-bit register. `assign_bits()` is available in ESPHome
 2026.11.0 and later (esphome/esphome#21184).
 
+### Smart pointers shared between tasks
+
+When one task replaces a `std::shared_ptr` or `std::weak_ptr` member while another task copies or locks it, use
+`locked_copy()`, `locked_lock()` and `locked_replace()` (`esphome/core/helpers.h`) with one file-level `Mutex` per
+component. Without the lock the copy is undefined: the assignment can free the old control block while the other task
+still uses it.
+
+```cpp
+static Mutex pointer_lock;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+// Audio task
+std::shared_ptr<ring_buffer::RingBuffer> buffer = locked_lock(pointer_lock, this->ring_buffer_);
+
+// Main loop
+locked_replace(pointer_lock, this->ring_buffer_, new_buffer);
+```
+
+- `locked_copy()` copies a `shared_ptr` or `weak_ptr`, `locked_lock()` turns a `weak_ptr` into a `shared_ptr`, and
+  `locked_replace()` swaps in a new value, including `{}` to clear it.
+- The old value is released after the lock, so a destructor that frees memory never runs while it is held.
+- Reads on the task that is the only writer need no lock.
+- Do not use `std::atomic<std::shared_ptr>` or a spinlock instead. libstdc++'s atomic spins with a yield, which never
+  lets a preempted lower priority writer finish, and on chips without atomic instructions (ESP32-C3, C2) every count
+  change takes a pthread mutex, which must not be taken with interrupts off.
+
+The helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#24717).
+
 ### Knowing when a TCP peer has acknowledged sent data
 
 `Socket::all_sent_acked()` (`esphome/components/socket/socket.h`) says whether the peer has acknowledged everything

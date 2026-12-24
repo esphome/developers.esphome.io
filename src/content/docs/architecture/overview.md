@@ -243,7 +243,8 @@ The ESP8266 has spare instruction RAM (IRAM) after the code, usually a few kilob
 to allocate it, and it allows only aligned 32-bit loads and stores: an 8-bit or 16-bit access crashes with
 `LoadStoreError`. `word_only_calloc(words)` (`esphome/core/word_access.h`) works the same way as on the original ESP32:
 it returns `words` zeroed 32-bit words from the spare IRAM, and from DRAM with `malloc()` when the request does not
-fit. It returns `nullptr` only when DRAM is full too. This works in native and PlatformIO builds.
+fit. It returns `nullptr` when DRAM is full too, when `words` is 0, or when the size in bytes does not fit a `size_t`.
+This works in native and PlatformIO builds.
 
 ```cpp
 #include "esphome/core/word_access.h"
@@ -271,14 +272,16 @@ The ESP8266 differs in these ways:
 
 Code must access the buffer only as whole 32-bit words, on every path, because the same code runs whether the buffer
 is in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; each is a single 32-bit
-`l32i` or `s32i` that the compiler can never split into smaller accesses. Never use `memcpy()`, `memset()`, string functions or a
-byte pointer on the buffer, never hand it to DMA, and never pass it to SDK or library code that may read it byte by
-byte.
+`l32i` or `s32i` that the compiler can never split into smaller accesses. Never use `memcpy()`, `memset()`, string
+functions or a byte pointer on the buffer, never hand it to DMA, and never pass it to SDK or library code that may read
+it byte by byte.
 
 ```cpp
 word_store(&this->buffer_[i], value);
 uint32_t value = word_load(&this->buffer_[i]);
 ```
+
+This is available in ESPHome 2027.1.0 and later (esphome/esphome#24553).
 
 ### Threading
 

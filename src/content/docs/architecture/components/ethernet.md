@@ -3,24 +3,23 @@ title: "Ethernet Connection State"
 ---
 
 A component can be told when the Ethernet interface connects or disconnects, instead of polling `is_connected()`.
-The listeners are a [`SLOT_LIST`](/contributing/code/#stl-container-guidelines): with none registered, they take no
-space.
+Each callback needs a slot requested at build time; with none requested, the callback list and its calls are compiled
+out.
 
 ## Python
 
-Register the component in `to_code`:
+Reserve a callback slot in `to_code`, once for each callback the component adds:
 
 ```python
 import esphome.codegen as cg
 from esphome.components import ethernet
-from esphome.const import CONF_ID
 
 DEPENDENCIES = ["ethernet"]
 
 
 async def to_code(config):
-    var = await cg.new_component(config)
-    await ethernet.register_connect_state_listener(var)
+    await cg.new_component(config)
+    ethernet.request_connect_state_listener()
 ```
 
 ## C++
@@ -28,17 +27,31 @@ async def to_code(config):
 ```cpp
 #include "esphome/components/ethernet/ethernet_component.h"
 
-class MyComponent : public Component, public ethernet::EthernetConnectStateListener {
+class MyComponent : public Component {
  public:
-  void on_ethernet_connect_state(bool connected) override {
+  void setup() override {
+    ethernet::global_eth_component->add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this));
+  }
+
+ protected:
+  void on_connect_(bool connected) {
     // On the main loop; is_connected() already returns the new state
   }
 };
 ```
 
-`on_ethernet_connect_state()` is called with the `on_connect` and `on_disconnect` triggers: `true` once the link is up
-with an address, `false` when it is lost or, on ESP32, `ethernet.disable` stops it. On RP2040 `ethernet.disable` has no
-effect, so it sends no callback.
+The callback is called with the `on_connect` and `on_disconnect` triggers: `true` once the link is up with an address,
+`false` when it is lost or, on ESP32, `ethernet.disable` stops it. On RP2040 `ethernet.disable` has no effect, so it
+sends no callback.
+
+To follow the addresses instead, call `ethernet.request_ip_state_listener()` in `to_code` and
+`add_ip_state_callback()` in `setup()`. The handler receives
+`const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`.
+
+`ethernet.register_connect_state_listener()`, `EthernetConnectStateListener`, `EthernetIPStateListener`,
+`add_connect_state_listener()` and `add_ip_state_listener()` are deprecated and will be removed in ESPHome 2027.7.0. The
+callbacks are available in ESPHome 2027.1.0 and later
+([esphome/esphome#24456](https://github.com/esphome/esphome/pull/24456)).
 
 ## Driver Lifecycle (ESP32)
 

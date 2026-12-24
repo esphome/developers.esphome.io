@@ -1,19 +1,20 @@
 ---
-title: "Ethernet Connection State"
+title: "Ethernet"
 ---
+
+## Connection State
 
 A component can be told when the Ethernet interface connects or disconnects, instead of polling `is_connected()`.
 The listeners are a [`SLOT_LIST`](/contributing/code/#stl-container-guidelines): with none registered, they take no
 space.
 
-## Python
+### Python
 
 Register the component in `to_code`:
 
 ```python
 import esphome.codegen as cg
 from esphome.components import ethernet
-from esphome.const import CONF_ID
 
 DEPENDENCIES = ["ethernet"]
 
@@ -23,7 +24,7 @@ async def to_code(config):
     await ethernet.register_connect_state_listener(var)
 ```
 
-## C++
+### C++
 
 ```cpp
 #include "esphome/components/ethernet/ethernet_component.h"

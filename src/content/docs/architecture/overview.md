@@ -300,6 +300,10 @@ With `EVENT_POOL_STORAGE_WORD_ONLY`, fill or read a copy in ordinary RAM and mov
 argument counts 32-bit words, not bytes:
 
 ```cpp
+// In the class
+EventPool<Event, 31, EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY> word_pool_;
+
+// In the producer
 Event *slot = this->word_pool_.allocate();
 if (slot == nullptr)
   return;

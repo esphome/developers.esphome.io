@@ -17,7 +17,8 @@ this->player_->stop();
 - `play(std::string)` keeps its own copy of the song, so the text may come from anywhere.
 - `play(rtttl::StaticSong{ESPHOME_F("...")})` plays a fixed song without copying it. On ESP8266 the song stays in flash.
 - `play()` only logs a message when another song is still playing, or when the part of the song before the notes is
-  not valid. It returns nothing, so check `is_playing()` afterwards if it matters.
+  not valid. It returns nothing, so if it matters, check that `is_playing()` is false before the call and true after
+  it. A check after the call alone cannot tell the new song from one that was already playing.
 - `stop()` ends the current song.
 
 Call these from the main loop only.

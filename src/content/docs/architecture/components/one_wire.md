@@ -11,25 +11,29 @@ The bus is searched once at boot. `check_address_or_index_(true)` in `setup()` t
 configuration sets `index`, or neither `address` nor `index`. If the device did not answer, it returns `false` and the
 address stays at 0.
 
-Call `find_late_address_()` on each update while the address is 0. It returns `true` as soon as an address is selected:
+Call `find_late_address_()` on each update while the address is 0. It returns `true` as soon as an address is selected.
+Configure the device when it answers, and try again on the next update if that fails:
 
 ```cpp
 void MyOneWireSensor::setup() {
-  if (!this->check_address_or_index_(true))
-    return;
-  // configure the device
+  if (this->check_address_or_index_(true))
+    this->configured_ = this->configure_();
 }
 
 void MyOneWireSensor::update() {
-  if (this->address_ == 0) {
-    if (!this->find_late_address_()) {
-      this->status_set_warning(LOG_STR("no sensor selected"));
-      this->publish_state(NAN);
-      return;
-    }
-    // configure the device, setup() could not do it
+  if (this->address_ == 0 && !this->find_late_address_()) {
+    this->status_set_warning(LOG_STR("no sensor selected"));
+    this->publish_state(NAN);
+    return;
   }
-  // read the device
+  // setup() could not do it, or it failed
+  if (!this->configured_)
+    this->configured_ = this->configure_();
+  if (!this->configured_) {
+    this->publish_state(NAN);
+    return;
+  }
+  // read the device, and call status_clear_warning() when that worked
 }
 ```
 
@@ -40,6 +44,6 @@ void MyOneWireSensor::update() {
   `index` therefore does not move to another device until the next restart.
 - Without `address` and `index`, a device is only selected if it is the only one on the bus.
 - Always call `check_address_or_index_(true)` in `setup()`. The `true` asks for the late search and reserves the memory
-  for it. Without it, `find_late_address_()` finds nothing.
-- With a fixed `address`, the address is never 0, even if the device is missing. Check in `update()` whether the device
-  was configured, and do it then if it was not.
+  for it. Without it, the bus is never searched again, and nothing in the log says so.
+- With a fixed `address`, the address is never 0, even if the device is missing. That is why the example checks
+  `configured_` separately.

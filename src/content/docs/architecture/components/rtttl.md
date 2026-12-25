@@ -1,12 +1,33 @@
 ---
-title: "RTTTL Finished Playback"
+title: "RTTTL"
 ---
 
-A component that plays songs through the `rtttl` component can be told when playback ends, instead of polling
-`is_playing()`. The callback list is only compiled in when something asks for it: the `on_finished_playback` trigger,
-or another component as shown here.
+The `rtttl` component plays short tunes written as RTTTL text, on a PWM output or a speaker. Another component can
+play and stop songs on it, and be told when playback ends.
 
-## Python
+## Playing songs
+
+Take the player's id in the configuration, pass it to the component, and call it from C++:
+
+```cpp
+this->player_->play("beep:d=8,o=5,b=100:c,e,g");
+this->player_->stop();
+```
+
+- `play(std::string)` keeps its own copy of the song, so the text may come from anywhere.
+- `play(rtttl::StaticSong{ESPHOME_F("...")})` plays a fixed song without copying it. On ESP8266 the song stays in flash.
+- `play()` only logs a message when another song is still playing, or when the part of the song before the notes is
+  not valid. It returns nothing, so check `is_playing()` afterwards if it matters.
+- `stop()` ends the current song.
+
+Call these from the main loop only.
+
+## Finished playback callback
+
+The callback list is only compiled in when something asks for it: the `on_finished_playback` trigger, or another
+component as shown here.
+
+### Python
 
 Request the callback in `to_code`, once per callback the component registers:
 
@@ -40,7 +61,7 @@ Without the request, a build with no `on_finished_playback` trigger fails to com
 `add_on_finished_playback_callback()` does not exist. Do not add the define behind it by hand; its name is internal
 to `rtttl`.
 
-## C++
+### C++
 
 Register the callback in `setup()`:
 
@@ -64,8 +85,6 @@ class MyComponent : public Component {
 The callback runs each time the player stops: at the end of a song, at a note that is out of range, and after
 `stop()`, even if nothing was playing. It may call `play()` to start the next song.
 
-A song that `play()` refuses never starts, so the callback does not run for it. This happens when the part before the
-notes is not valid, or when another song is still playing. Check `is_playing()` after `play()` if the component waits
-for the callback.
+The callback does not run for a song that `play()` refuses, because that song never starts.
 
-It is available in ESPHome 2027.1.0 and later (esphome/esphome#24764).
+`rtttl.request_finished_playback_listener()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24764).

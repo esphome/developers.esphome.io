@@ -900,10 +900,11 @@ void publish_status(const MyHubRegisters &status);
 #endif
 ```
 
-This saves the 4-byte pointer, its setter call and the `nullptr` check. `define=` is required. Direct functions can share
-a define only when every child adds an item to all of them; otherwise the define could be set while one function has no
-items, and the build fails to link. Code generation stops with an error when the configuration has a second hub, and the
-build fails when the parameters in the header and in Python differ. Available from ESPHome 2027.1.0.
+This saves the 4-byte pointer, its setter call and the `nullptr` check. `define=` is required. Direct functions may share
+a define only if each of them has at least one item whenever the define is set: a function without items is not defined,
+and the call to it fails to link. Code generation stops with an error when the configuration has a second hub, and the
+build fails when the parameters in the header and in Python differ. Available in ESPHome 2027.1.0 and later
+(esphome/esphome#24769).
 
 Keep a listener class when a child has its own state or timing beyond publishing what the hub passes in.
 

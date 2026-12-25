@@ -35,6 +35,7 @@ void MyOneWireSensor::update() {
 
 - `find_late_address_()` starts a search in the background, at most every 30 s for all devices on the bus together. The
   search reads one device per main loop iteration, so a device that is found gets its address on a later update.
+  On an I²C bridge such as `ds248x`, reading one device can block the main loop for more than 50 ms.
 - New devices are only added behind the known ones, and only if the known ones still answer in the same order. An
   `index` therefore does not move to another device until the next restart.
 - Without `address` and `index`, a device is only selected if it is the only one on the bus.

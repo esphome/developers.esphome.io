@@ -89,10 +89,10 @@ Each request goes with one registration method, whose handler takes these argume
 - `wifi.request_ip_state_listener()` and `add_ip_state_callback()`:
   `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`
 - `wifi.request_scan_results_listener()` and `add_scan_results_callback()`:
-  `const wifi_scan_vector_t<WiFiScanResult> &results`
+  `const wifi::wifi_scan_vector_t<wifi::WiFiScanResult> &results`
 - `wifi.request_connect_state_listener()` and `add_connect_state_callback()`:
   `StringRef ssid, std::span<const uint8_t, 6> bssid`
-- `wifi.request_power_save_listener()` and `add_power_save_callback()`: `WiFiPowerSaveMode mode`
+- `wifi.request_power_save_listener()` and `add_power_save_callback()`: `wifi::WiFiPowerSaveMode mode`
 
 ### C++
 

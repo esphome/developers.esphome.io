@@ -84,6 +84,9 @@ async def to_code(config):
     wifi.request_connect_state_listener()
 ```
 
+Without a request, `add_*_callback()` is not compiled in and the build fails. A callback registered past the requested
+slots is dropped without an error.
+
 Each request goes with one registration method, whose handler takes these arguments:
 
 - `wifi.request_ip_state_listener()` and `add_ip_state_callback()`:
@@ -119,7 +122,8 @@ class MyComponent : public Component {
 ```
 
 The callbacks are available in ESPHome 2027.1.0 and later (esphome/esphome#24452, esphome/esphome#24458). They replace
-the `add_*_listener()` methods and the `WiFi*Listener` interfaces, which are removed in ESPHome 2027.7.0.
+the `add_*_listener()` methods, the `WiFi*Listener` interfaces and the `wifi.request_wifi_*_listener()` names, which are
+removed in ESPHome 2027.7.0.
 
 ## Connection attempts
 

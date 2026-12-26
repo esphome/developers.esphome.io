@@ -5,12 +5,11 @@ title: "Ethernet"
 ## Connection State
 
 A component can be told when the Ethernet interface connects or disconnects, instead of polling `is_connected()`.
-The listeners are a [`SLOT_LIST`](/contributing/code/#stl-container-guidelines): with none registered, they take no
-space.
+Each callback takes one slot of a list sized at build time, so request one slot per callback the component registers.
 
 ### Python
 
-Register the component in `to_code`:
+Request the slot in `to_code`:
 
 ```python
 import esphome.codegen as cg
@@ -21,25 +20,45 @@ DEPENDENCIES = ["ethernet"]
 
 async def to_code(config):
     var = await cg.new_component(config)
-    await ethernet.register_connect_state_listener(var)
+    ethernet.request_connect_state_listener()
 ```
+
+Without a request, `add_connect_state_callback()` is not compiled in and the build fails. A callback registered past
+the requested slots is dropped without an error. `ethernet.request_ip_state_listener()` and `add_ip_state_callback()`
+work the same way for address changes; the handler takes
+`const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`.
 
 ### C++
 
+Register a method in `setup()` with `bind_method`:
+
 ```cpp
+#include "esphome/core/component.h"
 #include "esphome/components/ethernet/ethernet_component.h"
 
-class MyComponent : public Component, public ethernet::EthernetConnectStateListener {
+namespace esphome::my_component {
+
+class MyComponent : public Component {
  public:
-  void on_ethernet_connect_state(bool connected) override {
-    // On the main loop; is_connected() already returns the new state
+  void setup() override {
+    ethernet::global_eth_component->add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this));
   }
+
+ protected:
+  // On the main loop; is_connected() already returns the new state
+  void on_connect_(bool connected) { /* ... */ }
 };
+
+}  // namespace esphome::my_component
 ```
 
-`on_ethernet_connect_state()` is called with the `on_connect` and `on_disconnect` triggers: `true` once the link is up
-with an address, `false` when it is lost or, on ESP32, `ethernet.disable` stops it. On RP2040 `ethernet.disable` has no
-effect, so it sends no callback.
+The callback is called with the `on_connect` and `on_disconnect` triggers: `true` once the link is up with an address,
+`false` when it is lost or, on ESP32, `ethernet.disable` stops it. On RP2040 `ethernet.disable` has no effect, so it
+sends no callback.
+
+The callbacks are available in ESPHome 2027.1.0 and later (esphome/esphome#24456, esphome/esphome#24458). They replace
+`ethernet.register_connect_state_listener()`, the `add_*_listener()` methods and the `Ethernet*Listener` interfaces,
+which are removed in ESPHome 2027.7.0.
 
 ## Static IPv4 Address at Run Time
 

@@ -114,6 +114,7 @@ export default defineConfig({
                 "architecture/components/canopen",
                 "architecture/components/sendspin",
                 "architecture/components/runtime_image",
+                "architecture/components/rtttl",
                 "architecture/components/storage",
                 "architecture/components/filesystem",
                 "architecture/components/deep_sleep",

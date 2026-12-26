@@ -152,10 +152,8 @@ Without this call, `resolve_irk()` compiles to a stub that returns `false`.
 
 ### Encrypted advertisements
 
-`ble_device_base/ble_aes_ccm.h` provides `aes_ccm_auth_decrypt()` and `aes128_encrypt_block()` for
-payload formats that encrypt advertisements (BTHome v2, Xiaomi MiBeacon). Both run on a
-self-contained software AES, so they behave identically on every platform and are covered by host
-unit tests.
+Payload formats that encrypt their advertisements (BTHome v2, Xiaomi MiBeacon) are decrypted with the
+[aes_ccm](/architecture/components/aes_ccm) component.
 
 ### Xiaomi MiBeacon devices
 

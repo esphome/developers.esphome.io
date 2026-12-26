@@ -120,6 +120,7 @@ export default defineConfig({
                 "architecture/components/sx126x",
                 "architecture/components/sx127x",
                 "architecture/components/gps",
+                "architecture/components/aes_ccm",
                 "architecture/components/advanced",
                 {
                   label: "Entity base classes",

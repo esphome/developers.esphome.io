@@ -63,6 +63,68 @@ or `wifi.configure`. Nothing tells the component when that happens, so it has to
 networks back.
 `WIFI_NETWORK_COUNT` is the size of the list: the YAML networks plus every request, at least one.
 
+## State callbacks
+
+A component can be told when the IP address, the connection, the scan results or the power save mode changes. Each
+callback list is sized at build time, so request one slot per callback the component registers.
+
+### Python
+
+Request the slot in `to_code`:
+
+```python
+import esphome.codegen as cg
+from esphome.components import wifi
+
+DEPENDENCIES = ["wifi"]
+
+
+async def to_code(config):
+    var = await cg.new_component(config)
+    wifi.request_connect_state_listener()
+```
+
+Without a request, `add_*_callback()` is not compiled in and the build fails. A callback registered past the requested
+slots is dropped without an error.
+
+Each request goes with one registration method, whose handler takes these arguments:
+
+- `wifi.request_ip_state_listener()` and `add_ip_state_callback()`:
+  `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`
+- `wifi.request_scan_results_listener()` and `add_scan_results_callback()`:
+  `const wifi::wifi_scan_vector_t<wifi::WiFiScanResult> &results`
+- `wifi.request_connect_state_listener()` and `add_connect_state_callback()`:
+  `StringRef ssid, std::span<const uint8_t, 6> bssid`
+- `wifi.request_power_save_listener()` and `add_power_save_callback()`: `wifi::WiFiPowerSaveMode mode`
+
+### C++
+
+Register a method in `setup()` with `bind_method`:
+
+```cpp
+#include "esphome/core/component.h"
+#include "esphome/components/wifi/wifi_component.h"
+
+namespace esphome::my_component {
+
+class MyComponent : public Component {
+ public:
+  void setup() override {
+    wifi::global_wifi_component->add_connect_state_callback(bind_method<&MyComponent::on_connect_>(this));
+  }
+
+ protected:
+  // The SSID is empty after a disconnect
+  void on_connect_(StringRef ssid, std::span<const uint8_t, 6> bssid) { /* ... */ }
+};
+
+}  // namespace esphome::my_component
+```
+
+The callbacks are available in ESPHome 2027.1.0 and later (esphome/esphome#24452, esphome/esphome#24458). They replace
+the `add_*_listener()` methods, the `WiFi*Listener` interfaces and the `wifi.request_wifi_*_listener()` names, which are
+removed in ESPHome 2027.7.0.
+
 ## Connection attempts
 
 A component that provisions new credentials with `set_sta()` (Improv, for example) can tell early that they do not

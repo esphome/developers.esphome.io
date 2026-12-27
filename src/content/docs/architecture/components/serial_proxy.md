@@ -68,7 +68,10 @@ literal.
 Take and release the hold on the main loop only. If the work runs in a task, take the hold before starting the task
 and release it from the main loop once the task has ended.
 
-The previous user's bytes may still be in the TX buffer, so call `flush()` before changing a UART setting. Before
-releasing, flush and restore any UART setting you changed (baud rate, framing, modem lines): the next client would
-inherit it. On release, the proxy drains the bytes waiting in the receive buffer, so the next client does not start with what
-the device sent to the holder.
+The previous user's bytes may still be in the TX and RX buffers. Call `flush()` before changing a UART setting, and
+`discard_available()` before your first exchange, so you do not read a reply meant for the previous user.
+
+Before releasing, flush and restore any UART setting you changed (baud rate, framing, modem lines): the next client
+would inherit it. Also wait until the device has stopped answering. On release, the proxy drains the bytes waiting in
+the receive buffer, so the next client does not start with what the device sent to the holder, but it cannot drop
+bytes that are still on their way.

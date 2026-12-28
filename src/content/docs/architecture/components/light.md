@@ -310,8 +310,80 @@ These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#2144
 - `LightTraits::set_min_mireds()` / `set_max_mireds()`: the color-temperature range, required when supporting
   `COLOR_TEMPERATURE`.
 - `create_default_transition()`: override to provide a custom `LightTransformer` for transitions; the default uses a
-  smooth (gamma-aware) transition.
+  smooth (gamma-aware) transition. See [Transitions](#transitions).
 - `state->get_effect_name()`: the name of the currently active effect, or `"None"`.
+
+### Transitions
+
+A transition is run by a `LightTransformer`. `LightState` asks the output for one with `create_default_transition()`,
+calls `setup(start, target, length)` on it, which stores the values and calls `start()`, and then calls `apply()` on
+every loop until `is_finished()` returns true, and finally `stop()`. `LightOutput` returns a
+`DefaultLightTransitionTransformer` and `AddressableLight` returns a `DefaultAddressableLightTransformer`.
+
+```cpp
+class MyTransition : public light::LightTransformer {
+ public:
+  optional<light::LightColorValues> apply() override {
+    float p = smoothed_progress(this->get_progress_());
+    return light::LightColorValues::lerp(this->start_values_, this->target_values_, p);
+  }
+};
+
+std::unique_ptr<light::LightTransformer> MyLightOutput::create_default_transition() {
+  return make_unique<MyTransition>();
+}
+```
+
+#### Reusing the transformer
+
+`LightTransformer::can_reuse()` says whether `LightState` may keep the transformer after a transition and set it up
+again for the next one, instead of freeing it and calling `create_default_transition()` each time. It returns `false`
+in the base class. Only the two default transformers, `DefaultLightTransitionTransformer` and
+`DefaultAddressableLightTransformer`, return `true`; both are `final`. `LightTransitionTransformer`,
+`AddressableLightTransformer` and every subclass of them are freed after each transition, as before.
+
+A reused transformer stays allocated between transitions: about 100 bytes per dimmable light on 32-bit chips (120 for
+an addressable light), after its first transition. A flash replaces it with a `LightFlashTransformer`, and the next
+transition creates a new one. Builds with only on/off lights (no `USE_LIGHT_BRIGHTNESS`) do not have `can_reuse()` at
+all.
+
+Return `true` from `can_reuse()` only when `start()` resets every member the transformer keeps, so a transition never
+sees state left from the one before it:
+
+```cpp
+#ifdef USE_LIGHT_BRIGHTNESS
+  bool can_reuse() const override { return true; }
+#endif
+```
+
+#### Values in a `LightTransitionTransformer` subclass
+
+`LightTransitionTransformer` no longer has the protected members `end_values_`, `intermediate_values_` and
+`changing_color_mode_`. It keeps only `start_values_` and `target_values_`, and its `apply()` works out the values for
+turning off and for a color mode change (fade off to the halfway point, then fade on in the new mode) on each call. A
+subclass that used the removed members does the same:
+
+```cpp
+// Before
+void MyTransition::start() {
+  LightTransitionTransformer::start();
+  this->parent_->begin_fade(this->end_values_, this->changing_color_mode_);
+}
+
+// After
+void MyTransition::start() {
+  LightTransitionTransformer::start();
+  light::LightColorValues end = this->target_values_;
+  if (this->start_values_.is_on() && !this->target_values_.is_on()) {
+    end = this->start_values_;  // turning off fades the start values to zero brightness
+    end.set_brightness(0.0f);
+  }
+  bool changing_color_mode = this->start_values_.get_color_mode() != end.get_color_mode();
+  this->parent_->begin_fade(end, changing_color_mode);
+}
+```
+
+`can_reuse()` and the default transformers are available in ESPHome 2027.1.0 and later (esphome/esphome#24227).
 
 ### Mirroring a light that lives elsewhere
 

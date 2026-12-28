@@ -88,6 +88,7 @@ export default defineConfig({
                     "architecture/components/canbus",
                     "architecture/components/gpio",
                     "architecture/components/i2c",
+                    "architecture/components/one_wire",
                     "architecture/components/remote_base",
                     "architecture/components/spi",
                     "architecture/components/uart",

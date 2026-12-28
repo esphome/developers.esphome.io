@@ -89,6 +89,8 @@ it keeps, including what `stop()` would clear: an interrupted transition is set 
 does not compile without dimmable lights (`USE_LIGHT_BRIGHTNESS`) or before 2027.1.0, so guard it:
 
 ```cpp
+#include "esphome/core/version.h"
+
 #if defined(USE_LIGHT_BRIGHTNESS) && ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
   bool can_reuse() const override { return true; }
 #endif

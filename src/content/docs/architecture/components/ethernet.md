@@ -23,10 +23,11 @@ async def to_code(config):
     ethernet.request_connect_state_listener()
 ```
 
-Without a request, `add_connect_state_callback()` is not compiled in and the build fails. A callback registered past
-the requested slots is dropped without an error. `ethernet.request_ip_state_listener()` and `add_ip_state_callback()`
-work the same way for address changes; the handler takes
-`const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`.
+`add_connect_state_callback()` is compiled in once any component in the configuration requests a slot. So a
+component that skips the request fails to build only when no other component requested one; otherwise it builds, and
+its callback, registered past the requested slots, is dropped without an error.
+`ethernet.request_ip_state_listener()` and `add_ip_state_callback()` work the same way for address changes; the
+handler takes `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`.
 
 ### C++
 

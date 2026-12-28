@@ -483,7 +483,7 @@ therefore needs no locks or revalidation against an entity changing under a pend
 from a callback that runs inside `perform()`. The one exception: a call that stores an index into options a runtime
 setter can replace (such as `Fan::set_supported_preset_modes()`) checks that index before `perform()` applies it.
 
-### Queue slots in word-only memory
+### Queue slots outside the object
 
 `LockFreeQueue<T, SIZE>` (`esphome/core/lock_free_queue.h`) passes pointers between two tasks, or from an interrupt to
 the main loop, with exactly one producer and one consumer. `EventPool<T, SIZE>` (`esphome/core/event_pool.h`) hands out
@@ -497,9 +497,10 @@ pooled objects are in a normal heap buffer, and slot arrays go to PSRAM when the
 otherwise to internal RAM (esphome/esphome#24854). A queue or pool with such a slot array must not be used by an
 interrupt that can run while the flash cache is off, because PSRAM cannot be reached then.
 
-For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves to such a
-buffer. The slots only ever hold whole pointers, so they are safe in word-only memory; the indices and the drop counter
-stay in the object. `NotifyingLockFreeQueue` does not take the parameter.
+For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves out of the object: to
+word-only memory on the original ESP32, and to PSRAM or internal RAM on other targets. PSRAM has no access size limit,
+and word-only memory is safe too because the slots only ever hold whole pointers. The indices and the drop counter stay
+in the object. `NotifyingLockFreeQueue` does not take the parameter.
 
 For a pool, the third template parameter is an `EventPoolStorage`:
 
@@ -553,7 +554,8 @@ void MyComponent::setup() {
 
 `EventPool::warm()` also returns `false` in that case. The defaults compile to the same code as before.
 
-These options are available in ESPHome 2027.1.0 and later (esphome/esphome#24551).
+These options, and slot arrays in PSRAM, are available in ESPHome 2027.1.0 and later (esphome/esphome#24551,
+esphome/esphome#24854).
 
 ## Further reading
 

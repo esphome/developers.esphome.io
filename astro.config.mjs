@@ -106,6 +106,7 @@ export default defineConfig({
                 "architecture/components/tcp_client_link",
                 "architecture/components/tcp_listener",
                 "architecture/components/tcp_uart",
+                "architecture/components/serial_proxy",
                 "architecture/components/web_server_idf",
                 "architecture/components/mdns",
                 "architecture/components/ota",

@@ -553,6 +553,26 @@ void MyComponent::setup() {
 
 These options are available in ESPHome 2027.1.0 and later (esphome/esphome#24551).
 
+### Pooled objects in PSRAM
+
+A pool of large objects can use several kilobytes of internal RAM at its busiest, and it keeps that memory until the
+next restart. The fourth template parameter of `EventPool` takes `RAMAllocator` flags for the objects. The default is
+`ALLOC_INTERNAL`. With `NONE`, objects come from PSRAM when the board has it, and from internal RAM when it does not or
+when PSRAM is full:
+
+```cpp
+EventPool<Packet, 15, EventPoolStorage::EVENT_POOL_STORAGE_INLINE, RAMAllocator<Packet>::NONE> packet_pool_;
+```
+
+Objects are still created only when they are first needed. Before you allow PSRAM, check that:
+
+- `Packet` has no `std::atomic` members. The original ESP32 has no atomic operations in PSRAM.
+- No interrupt handler that can run while the flash cache is off touches an object. PSRAM cannot be reached then.
+
+The pool keeps its own indices inside the pool object. The flags have no effect with `EVENT_POOL_STORAGE_WORD_ONLY`.
+
+This parameter is available in ESPHome 2027.1.0 and later (esphome/esphome#24822).
+
 ## Further reading
 
 If you are preparing your code for [integration into ESPHome](/contributing/submitting-your-work), you'll need to

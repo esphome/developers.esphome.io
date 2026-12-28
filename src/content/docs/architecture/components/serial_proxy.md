@@ -38,7 +38,8 @@ async def to_code(config):
 ```
 
 `proxy_on_uart()` returns `None` when no proxy is configured on that UART. There is never more than one: the
-configuration is refused when two proxies share a `uart_id`.
+configuration is refused when two proxies share a `uart_id`. `set_serial_proxy()` is your component's own setter,
+which stores the `serial_proxy::SerialProxy *` in the `proxy_` member that the C++ below uses.
 
 ### C++
 
@@ -67,8 +68,6 @@ literal.
 
 `is_held()` and `holder()` tell whether, and by whom, the port is held.
 
-`try_hold()` and the Python helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#24669).
-
 Take and release the hold on the main loop only. If the work runs in a task, take the hold before starting the task
 and release it from the main loop once the task has ended. Only a UART that may be used from a task allows this;
 `usb_uart` does not, so a holder on a USB UART does all its work on the main loop.
@@ -80,3 +79,5 @@ Before releasing, flush and restore any UART setting you changed (baud rate, fra
 would inherit it. Also wait until the device has stopped answering. On release, the proxy drains the bytes waiting in
 the receive buffer, so the next client does not start with what the device sent to the holder, but it cannot drop
 bytes that are still on their way.
+
+`try_hold()` and the Python helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#24669).

@@ -29,8 +29,9 @@ import esphome.codegen as cg
 from esphome.components import serial_proxy, uart
 from esphome.const import CONF_UART_ID
 from esphome.core import CORE
+from esphome.types import ConfigType
 
-async def to_code(config):
+async def to_code(config: ConfigType) -> None:
     var = await uart.new_uart_component(config)
     if (proxy_id := serial_proxy.proxy_on_uart(config[CONF_UART_ID], CORE.config)) is not None:
         serial_proxy.request_hold()
@@ -45,10 +46,10 @@ which stores the `serial_proxy::SerialProxy *` in the `proxy_` member that the C
 
 `SerialProxy::try_hold(holder)` returns a `serial_proxy::SerialProxyHold`. It is empty (`false`) when the hold was
 refused: before the proxy's `setup()`, which sets up the modem lines, while a client is subscribed, or while another
-hold lasts. The hold ends when the object is released with
-`release()` or destroyed, so an early return still frees the port. It can be moved but not copied. `holder` names
-the holder in the log and in `dump_config()`; it must not be null and is kept for the whole hold, so pass a string
-literal.
+hold lasts. The hold ends when the object is released with `release()` or destroyed. A hold in a local variable is
+therefore freed on an early return; a hold kept in a member, as below, must be released on every exit path. It can be
+moved but not copied. `holder` names the holder in the log and in `dump_config()`; it must not be null and is kept for
+the whole hold, so pass a string literal.
 
 ```cpp
 #ifdef USE_SERIAL_PROXY_HOLD
@@ -67,6 +68,9 @@ literal.
 ```
 
 `is_held()` and `holder()` tell whether, and by whom, the port is held.
+
+Put the `serial_proxy.h` include, the `set_serial_proxy()` setter and the `proxy_` and `hold_` members behind
+`#ifdef USE_SERIAL_PROXY_HOLD` too: without a configured proxy, the `serial_proxy` sources are not in the build.
 
 Take and release the hold on the main loop only. If the work runs in a task, take the hold before starting the task
 and release it from the main loop once the task has ended. Only a UART that may be used from a task allows this;

@@ -44,7 +44,8 @@ the reuse code out.
 Known examples:
 
 - `esp32_rmt_dop_led_h_bridge` in
-  [kbx81/esphome_external_components](https://github.com/kbx81/esphome_external_components): its `start()` writes the three members and its `apply()` reads them.
+  [kbx81/esphome_external_components](https://github.com/kbx81/esphome_external_components): its `start()` writes
+  the three members and its `apply()` reads them.
 - `ultra_analog_strip` and `ultra_line` in
   [intermittech/quinled-ultra-esphome](https://github.com/intermittech/quinled-ultra-esphome): their `start()` passes
   `end_values_` and `changing_color_mode_` to the light.
@@ -84,7 +85,16 @@ mode. `intermediate_values_` held the off state of each half; build it in `apply
 values with `set_state(false)`.
 
 To have your own transformer reused, override `can_reuse()` to return `true`, and only if `start()` resets every member
-it keeps. See [Transitions](/architecture/components/light/#transitions).
+it keeps, including what `stop()` would clear: an interrupted transition is set up again without `stop()`. The override
+does not compile without dimmable lights (`USE_LIGHT_BRIGHTNESS`) or before 2027.1.0, so guard it:
+
+```cpp
+#if defined(USE_LIGHT_BRIGHTNESS) && ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
+  bool can_reuse() const override { return true; }
+#endif
+```
+
+See [Transitions](/architecture/components/light/#transitions).
 
 ## Supporting Multiple ESPHome Versions
 

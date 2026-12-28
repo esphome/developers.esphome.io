@@ -349,10 +349,15 @@ transition creates a new one. Builds with only on/off lights (no `USE_LIGHT_BRIG
 all.
 
 Return `true` from `can_reuse()` only when `start()` resets every member the transformer keeps, so a transition never
-sees state left from the one before it:
+sees state left from the one before it. That includes state that `stop()` would clear: a transition that a new one
+interrupts, or that a change without a transition ends, is set up again without `stop()` being called. The override
+needs the `USE_LIGHT_BRIGHTNESS` guard, and in an external component that also builds against ESPHome versions before
+2027.1.0, a version check too, since `can_reuse()` does not exist there:
 
 ```cpp
-#ifdef USE_LIGHT_BRIGHTNESS
+#include "esphome/core/version.h"
+
+#if defined(USE_LIGHT_BRIGHTNESS) && ESPHOME_VERSION_CODE >= VERSION_CODE(2027, 1, 0)
   bool can_reuse() const override { return true; }
 #endif
 ```

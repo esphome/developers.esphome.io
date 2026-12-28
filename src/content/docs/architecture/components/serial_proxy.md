@@ -10,7 +10,7 @@ port. The component is experimental; the interface below may change.
 A component on the device that needs the UART for a while, for example to flash firmware to the device behind it, can
 hold the proxy's port. While the hold lasts:
 
-- an API client cannot subscribe: the request is answered with `SERIAL_PROXY_RESULT_PORT_IN_USE`, which Home
+- an API client cannot subscribe: the request is answered with `SERIAL_PROXY_STATUS_PORT_IN_USE`, which Home
   Assistant reports as a busy port, and a warning names the holder;
 - the proxy does not read the UART, and a tap (`SerialProxyTap`) is neither shown the traffic nor allowed to write;
 - `dump_config()` shows the holder, and a warning is logged every 5 minutes, since a hold that is never released
@@ -51,10 +51,12 @@ literal.
 
 ```cpp
 #ifdef USE_SERIAL_PROXY_HOLD
-  this->hold_ = this->proxy_->try_hold("my_flasher");
-  if (!this->hold_) {
-    // A client has the port: report it to the user and try again later
-    return;
+  if (this->proxy_ != nullptr) {
+    this->hold_ = this->proxy_->try_hold("my_flasher");
+    if (!this->hold_) {
+      // The port is in use: report it to the user and try again later
+      return;
+    }
   }
 #endif
   // ... use the UART ...
@@ -65,8 +67,11 @@ literal.
 
 `is_held()` and `holder()` tell whether, and by whom, the port is held.
 
+`try_hold()` and the Python helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#24669).
+
 Take and release the hold on the main loop only. If the work runs in a task, take the hold before starting the task
-and release it from the main loop once the task has ended.
+and release it from the main loop once the task has ended. Only a UART that may be used from a task allows this;
+`usb_uart` does not, so a holder on a USB UART does all its work on the main loop.
 
 The previous user's bytes may still be in the TX and RX buffers. Call `flush()` before changing a UART setting, and
 `discard_available()` before your first exchange, so you do not read a reply meant for the previous user.

@@ -392,17 +392,19 @@ async def to_code(config):
 
 `get_client_mtu(conn_id)` returns the ATT MTU negotiated on that connection. It is 23, the default ATT MTU, until the
 client negotiates a larger one, and for a `conn_id` that is not connected. A notification carries at most the MTU
-minus 3 bytes of value:
+minus 3 bytes of value, and an attribute value is at most 512 bytes:
 
 ```cpp
 #include "esphome/components/esp32_ble_server/ble_server.h"
 
 uint16_t mtu = esp32_ble_server::global_ble_server->get_client_mtu(conn_id);
-size_t max_value_len = mtu - 3;  // the ATT notification header takes 3 bytes
+size_t max_value_len = std::min<size_t>(mtu - 3, 512);  // 3-byte ATT header, 512-byte attribute limit
 ```
 
 The value is always 23 inside `on_connect`, because the MTU exchange comes later, and inside `on_disconnect`, because
 the client has already been removed. Read it when you are about to send instead. It only tracks exchanges started by
-the remote client; if this device started the exchange as a `ble_client`, the value is not updated.
+the remote client; if this device started the exchange as a `ble_client`, the value is not updated. A characteristic's
+`notify()` sends the same value to every subscribed client, so with several clients connected, size it for the
+smallest MTU.
 
 `request_client_mtu()` and `get_client_mtu()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24612).

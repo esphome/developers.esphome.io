@@ -492,8 +492,10 @@ keeps one slot empty; with more, `push()` can fail and the object is lost to the
 
 On the original ESP32, the spare instruction RAM (IRAM) allows only aligned 32-bit access and a normal `malloc()`
 never uses it. Both classes can keep their memory there: slot arrays come from `word_only_alloc()` and pooled objects
-from `word_only_calloc()`. Both use that memory while it has room and internal DRAM after that. On other targets the
-same memory is a normal heap buffer.
+from `word_only_calloc()`. Both use that memory while it has room and internal DRAM after that. On other targets,
+pooled objects are in a normal heap buffer, and slot arrays go to PSRAM when the board has it. A queue or pool with
+such a slot array must not be used by an interrupt that can run while the flash cache is off, because PSRAM cannot be
+reached then (esphome/esphome#24854).
 
 For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves to a word-only
 buffer. The slots only ever hold whole pointers, so they are safe in that memory; the indices and the drop counter

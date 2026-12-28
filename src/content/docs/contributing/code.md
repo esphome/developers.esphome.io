@@ -250,6 +250,24 @@ if (payload.back() == '\n')
 
 `data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
 
+`StringRef` also has the read-only search and compare members of `std::string`, with the same overloads, defaults and
+results: `find`, `rfind`, `find_first_of`, `find_last_of`, `find_first_not_of`, `find_last_not_of`, `starts_with`,
+`ends_with`, `compare` and `at`. They return `std::string::npos` when nothing is found and never read past the end of
+the view, so they work on text that is not NUL-terminated. Code written for a `std::string` keeps working on a
+`StringRef` without a copy:
+
+```cpp
+// body is a StringRef
+auto slash = body.rfind('/');
+bool complete = body.ends_with("\r\n");
+if (body.find_first_not_of(" \t") == std::string::npos)
+  return;  // blank
+```
+
+`at()` is not bounds checked, because exceptions are off on the devices: like `operator[]`, it needs `pos < size()`.
+
+These members are available in ESPHome 2027.1.0 and later (esphome/esphome#24886).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:

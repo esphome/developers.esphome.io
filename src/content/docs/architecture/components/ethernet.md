@@ -58,7 +58,8 @@ sends no callback.
 
 The callbacks are available in ESPHome 2027.1.0 and later (esphome/esphome#24456, esphome/esphome#24458). They replace
 `ethernet.register_connect_state_listener()`, the `add_*_listener()` methods and the `Ethernet*Listener` interfaces,
-which are removed in ESPHome 2027.7.0.
+which are removed in ESPHome 2027.7.0. `ethernet.request_ethernet_ip_state_listener()` is now
+`ethernet.request_ip_state_listener()`; the old name is a deprecated alias, also removed in 2027.7.0.
 
 ## Static IPv4 Address at Run Time
 

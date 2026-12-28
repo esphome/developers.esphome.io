@@ -33,8 +33,9 @@ the reuse code out.
 - `LightOutput::create_default_transition()` returns the new `final` class `DefaultLightTransitionTransformer`, and
   `AddressableLight::create_default_transition()` returns `DefaultAddressableLightTransformer`. Only these two return
   `true`.
-- `LightTransitionTransformer`, `AddressableLightTransformer` and their subclasses return `false`, so a custom
-  transformer is still freed after each transition, as before.
+- `LightTransitionTransformer`, `AddressableLightTransformer` and their subclasses return `false` by default, so a
+  custom transformer is still freed after each transition, as before, unless it overrides `can_reuse()` (see the
+  Migration Guide).
 - `LightTransitionTransformer` no longer has `end_values_`, `intermediate_values_` and `changing_color_mode_`.
 
 ## Who This Affects

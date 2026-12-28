@@ -340,7 +340,8 @@ std::unique_ptr<light::LightTransformer> MyLightOutput::create_default_transitio
 again for the next one, instead of freeing it and calling `create_default_transition()` each time. It returns `false`
 in the base class. Only the two default transformers, `DefaultLightTransitionTransformer` and
 `DefaultAddressableLightTransformer`, return `true`; both are `final`. `LightTransitionTransformer`,
-`AddressableLightTransformer` and every subclass of them are freed after each transition, as before.
+`AddressableLightTransformer` and their subclasses return `false` by default, so they are freed after each transition,
+as before. A subclass can override `can_reuse()` to return `true`, as described below.
 
 A reused transformer stays allocated between transitions: about 100 bytes per dimmable light on 32-bit chips (120 for
 an addressable light), after its first transition. A flash replaces it with a `LightFlashTransformer`, and the next

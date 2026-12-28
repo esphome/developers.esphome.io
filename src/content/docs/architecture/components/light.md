@@ -338,7 +338,7 @@ std::unique_ptr<light::LightTransformer> MyLightOutput::create_default_transitio
 
 `LightTransformer::can_reuse()` says whether `LightState` may keep the transformer after a transition and set it up
 again for the next one, instead of freeing it and calling `create_default_transition()` each time. It returns `false`
-in the base class. Only the two default transformers, `DefaultLightTransitionTransformer` and
+in the base class. Of the transformers ESPHome ships, only the two defaults, `DefaultLightTransitionTransformer` and
 `DefaultAddressableLightTransformer`, return `true`; both are `final`. `LightTransitionTransformer`,
 `AddressableLightTransformer` and their subclasses return `false` by default, so they are freed after each transition,
 as before. A subclass can override `can_reuse()` to return `true`, as described below.

@@ -31,8 +31,8 @@ the reuse code out.
 - `LightTransformer` has `virtual bool can_reuse() const`, `false` by default. A transformer that returns `true` is
   kept by `LightState` and set up again for the next transition.
 - `LightOutput::create_default_transition()` returns the new `final` class `DefaultLightTransitionTransformer`, and
-  `AddressableLight::create_default_transition()` returns `DefaultAddressableLightTransformer`. Only these two return
-  `true`.
+  `AddressableLight::create_default_transition()` returns `DefaultAddressableLightTransformer`. Of the transformers
+  ESPHome ships, only these two return `true`.
 - `LightTransitionTransformer`, `AddressableLightTransformer` and their subclasses return `false` by default, so a
   custom transformer is still freed after each transition, as before, unless it overrides `can_reuse()` (see the
   Migration Guide).

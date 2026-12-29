@@ -250,11 +250,13 @@ if (payload.back() == '\n')
 
 `data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
 
-`StringRef` also has the read-only search and compare members of `std::string`, with the same overloads, defaults and
-results: `find`, `rfind`, `find_first_of`, `find_last_of`, `find_first_not_of`, `find_last_not_of`, `starts_with`,
-`ends_with`, `compare` and `at`. They return `std::string::npos` when nothing is found and never read past the end of
-the view, so they work on text that is not NUL-terminated. Code written for a `std::string` keeps working on a
-`StringRef` without a copy:
+`StringRef` also has the read-only search and compare members of `std::string`: `find`, `rfind`, `find_first_of`,
+`find_last_of`, `find_first_not_of`, `find_last_not_of`, `starts_with`, `ends_with`, `compare` and `at`. They take the
+same arguments and defaults as the `std::string` members for a `StringRef`, a `std::string`, a C string or a single
+`char`; there are no `std::string_view` overloads. The `find` members return `std::string::npos` when nothing is
+found, `starts_with` and `ends_with` return a `bool`, `compare` returns a negative, zero or positive `int`, and `at`
+returns the character. None of them reads past the end of the view, so they work on text that is not NUL-terminated.
+Code written for a `std::string` keeps working on a `StringRef` without a copy:
 
 ```cpp
 // body is a StringRef
@@ -264,7 +266,8 @@ if (body.find_first_not_of(" \t") == std::string::npos)
   return;  // blank
 ```
 
-`at()` is not bounds checked, because exceptions are off on the devices: like `operator[]`, it needs `pos < size()`.
+`at()` and `compare()` never throw, because exceptions are off on the devices: `at()` is not bounds checked and, like
+`operator[]`, needs `pos < size()`, and a `compare()` whose `pos` is past the end compares an empty string.
 
 These members are available in ESPHome 2027.1.0 and later (esphome/esphome#24886).
 

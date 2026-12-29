@@ -146,7 +146,7 @@ is not rounded; it is `None` when the UART has no baud rate.
 
 `bridged_peers(full_config, uart_id)` from `esphome.components.uart.bridge` returns the ids of the UARTs that a
 `uart` bridge connects to `uart_id`, whichever side of the bridge `uart_id` is on. Pass the whole configuration
-(`CORE.config` in `to_code`) and the id as a string. It returns an empty list when no bridge uses the UART, and
+(`CORE.config` in `to_code`) and the `ID` itself. It returns an empty list when no bridge uses the UART, and
 ignores bridges of other platforms.
 
 `wire_time_ms()` reads every UART from `CORE.config`, so call it from `to_code`. Both are plain functions, not
@@ -169,7 +169,7 @@ async def to_code(config: ConfigType) -> None:
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     # Wait for a whole request and reply on the slowest serial line bridged to this link
-    peers = bridged_peers(CORE.config, str(config[CONF_ID]))
+    peers = bridged_peers(CORE.config, config[CONF_ID])
     wire_ms = max((wire_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
     cg.add(var.set_reply_timeout(1000 + math.ceil(wire_ms)))
 ```

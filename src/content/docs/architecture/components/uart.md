@@ -135,6 +135,51 @@ async def to_code(config: ConfigType) -> None:
 
 It is available in ESPHome 2027.1.0 and later (esphome/esphome#23985).
 
+### Timing a serial line in code generation
+
+A component that waits for bytes on another line can size that wait from the line's settings in `to_code`.
+`uart.wire_time_ms(uart_id, byte_count)` returns how many milliseconds `byte_count` bytes take on the line of
+`uart_id`. It counts the start bit, the data bits, a parity bit when parity is not `NONE`, and the stop bits, so 8E1
+and 8N2 are timed correctly. Data bits that were not set count as 8, stop bits as 1. When `uart_id` was given to
+`uart.inherit_settings()`, the settings of the source UART are used, following every hop. The result is a `float` and
+is not rounded; it is `None` when the UART has no baud rate.
+
+`bridged_peers(full_config, uart_id)` from `esphome.components.uart.bridge` returns the ids of the UARTs that a
+`uart` bridge connects to `uart_id`, whichever side of the bridge `uart_id` is on. Pass the whole configuration
+(`CORE.config` in `to_code`) and the id as a string. It returns an empty list when no bridge uses the UART, and
+ignores bridges of other platforms.
+
+`wire_time_ms()` reads every UART from `CORE.config`, so call it from `to_code`. Both are plain functions, not
+coroutines:
+
+```python
+import math
+
+import esphome.codegen as cg
+from esphome.components.uart import wire_time_ms
+from esphome.components.uart.bridge import bridged_peers
+from esphome.const import CONF_ID
+from esphome.core import CORE
+from esphome.types import ConfigType
+
+MAX_FRAME_SIZE = 256
+
+
+async def to_code(config: ConfigType) -> None:
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    # Wait for a whole request and reply on the slowest serial line bridged to this link
+    peers = bridged_peers(CORE.config, str(config[CONF_ID]))
+    wire_ms = max((wire_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
+    cg.add(var.set_reply_timeout(1000 + math.ceil(wire_ms)))
+```
+
+`modbus_tcp_uart` sizes its reply and broadcast waits this way, so a Modbus TCP request that a bridge forwards to a slow
+RS-485 line is not timed out before the reply comes back (esphome/esphome#20061). For the same times in C++ at run
+time, see [Character Times](#character-times).
+
+`wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).
+
 ## C++
 
 The C++ class for this example component is quite simple.

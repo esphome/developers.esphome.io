@@ -736,9 +736,10 @@ std::shared_ptr<ring_buffer::RingBuffer> buffer = locked_lock(pointer_lock, this
 locked_replace(pointer_lock, this->ring_buffer_, new_buffer);
 ```
 
-- `locked_copy()` copies a `shared_ptr` or `weak_ptr`, `locked_lock()` turns a `weak_ptr` into a `shared_ptr`, and
-  `locked_replace()` swaps in a new value, including `{}` to clear it, and `locked_take()` clears it and returns what it
-  held, so a task can take a value under one lock.
+- `locked_copy()` copies a `shared_ptr` or `weak_ptr`, and `locked_lock()` turns a `weak_ptr` into a `shared_ptr`.
+- `locked_replace()` swaps in a new value, including `{}` to clear it. The new value is copied before the lock is
+  taken, so a source that another task replaces must come from `locked_copy()` first.
+- `locked_take()` clears the pointer and returns what it held, so a task can take a value under one lock.
 - The old value is released after the lock, so a destructor that frees memory never runs while it is held.
 - Reads on the task that is the only writer need no lock.
 - Do not use `std::atomic<std::shared_ptr>` or a spinlock instead. libstdc++'s atomic spins with a yield, which never

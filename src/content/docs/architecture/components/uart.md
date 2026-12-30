@@ -174,8 +174,8 @@ async def to_code(config: ConfigType) -> None:
     cg.add(var.set_reply_timeout(1000 + math.ceil(wire_ms)))
 ```
 
-`modbus_tcp_uart` sizes its reply and broadcast waits this way, so a Modbus TCP request that a bridge forwards to a slow
-RS-485 line is not timed out before the reply comes back (esphome/esphome#20061). For the same times in C++ at run
+The `modbus_tcp_uart` component proposed in esphome/esphome#20061 sizes its reply and broadcast waits this way, so a
+Modbus TCP request that a bridge forwards to a slow RS-485 line is not timed out before the reply comes back. For the same times in C++ at run
 time, see [Character Times](#character-times).
 
 `wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).

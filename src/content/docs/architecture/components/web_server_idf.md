@@ -116,6 +116,8 @@ class MyApi : public Component, public AsyncWebHandler {
 
   // HTTP server task; once per chunk, so do not assume one call per body
   void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override {
+    if (index == 0)
+      this->body_.clear();  // a request that ended early never reached handleRequest()
     if (total <= MAX_BODY)
       this->body_.append(reinterpret_cast<const char *>(data), len);
   }
@@ -124,7 +126,7 @@ class MyApi : public Component, public AsyncWebHandler {
     std::string body = std::move(this->body_);
     this->body_.clear();
     if (request->contentLength() > MAX_BODY) {
-      request->send(413);
+      request->send(400);
       return;
     }
     // Parse and apply on the main loop
@@ -140,6 +142,9 @@ class MyApi : public Component, public AsyncWebHandler {
 ```
 
 The example is for ESP32: on the other platforms the URL is read with `request->url()` instead of `url_to()`.
+
+On ESP32, `send()` and `beginResponse()` support only the status codes 200, 204, 400, 401, 403, 404, 409, 422 and
+503, and send any other code as 500.
 
 **Methods.** On ESP32, GET, POST, PUT, DELETE and OPTIONS reach the handlers. Any other method, such as PATCH, is
 answered with 405 before any handler sees it. The other platforms use ESPAsyncWebServer, which passes every method on.

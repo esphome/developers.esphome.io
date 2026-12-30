@@ -293,8 +293,8 @@ await automation.build_grouped_callback_automations(
   (by default the type of the first of `args`, else `cg.bool_`).
 - The edge filters are `automation.ENTERED` (edge into true), `automation.LEFT` (edge out of true) and
   `automation.enters(X)` (edge into the value X; a non-bool X needs `last_type` or `args`, and pointer types are
-  rejected). Edges with the same watched value and copy type share one copy, so the on_play, on_pause and on_idle of a
-  media player keep one previous state between them.
+  rejected). Edges on one callback list with the same watched value and copy type share one copy, so the on_play,
+  on_pause and on_idle of a media player keep one previous state between them.
 - `automation.CHANGE_TRIGGER.changed` runs on any change and keeps one copy per automation (text is watched as a
   null-terminated `const char *` and compared as text). It renders as `esphome::internal::change_trigger::changed()`
   from `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for it. A non-owning `last_type`

@@ -48,9 +48,9 @@ To follow the addresses instead, call `ethernet.request_ip_state_listener()` in 
 `add_ip_state_callback()` in `setup()`. The handler receives
 `const network::IPAddresses &ips, const network::IPAddress &dns1, const network::IPAddress &dns2`.
 
-`ethernet.register_connect_state_listener()`, `EthernetConnectStateListener`, `EthernetIPStateListener`,
-`add_connect_state_listener()` and `add_ip_state_listener()` are deprecated and will be removed in ESPHome 2027.7.0. The
-callbacks are available in ESPHome 2027.1.0 and later
+`ethernet.register_connect_state_listener()`, `ethernet.request_ethernet_ip_state_listener()`,
+`EthernetConnectStateListener`, `EthernetIPStateListener`, `add_connect_state_listener()` and `add_ip_state_listener()`
+are deprecated and will be removed in ESPHome 2027.7.0. The callbacks are available in ESPHome 2027.1.0 and later
 ([esphome/esphome#24456](https://github.com/esphome/esphome/pull/24456)).
 
 ## Driver Lifecycle (ESP32)

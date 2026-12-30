@@ -156,7 +156,7 @@ coroutines:
 import math
 
 import esphome.codegen as cg
-from esphome.components.uart import wire_time_ms
+from esphome.components.uart import line_time_ms
 from esphome.components.uart.bridge import bridged_peers
 from esphome.const import CONF_ID
 from esphome.core import CORE
@@ -170,7 +170,7 @@ async def to_code(config: ConfigType) -> None:
     await cg.register_component(var, config)
     # Wait for a whole request and reply on the slowest serial line bridged to this link
     peers = bridged_peers(CORE.config, config[CONF_ID])
-    wire_ms = max((wire_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
+    wire_ms = max((line_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
     cg.add(var.set_reply_timeout(1000 + math.ceil(wire_ms)))
 ```
 
@@ -184,14 +184,8 @@ same times in C++ at run time, see [Character Times](#character-times).
 baud rate. It returns `None` for a UART marked with `uart.mark_unclocked` that has no such line, such as `tcp_uart`,
 `virtual_uart` or `ble_nus`, whose baud rate is only nominal. A `usb_uart` channel of a USB serial chip (CP210x, CH34x,
 FTDI and the like) still sends on a serial line behind the adapter, so it is timed; an `ESP_JTAG` channel is not (see
-[UARTs Without Line Timing](#uarts-without-line-timing)). Use it for the peers of a bridge, where any kind of UART can
-sit on the other side:
-
-```python
-from esphome.components.uart import line_time_ms
-
-wire_ms = max((line_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
-```
+[UARTs Without Line Timing](#uarts-without-line-timing)). The example above uses it for the peers of a bridge, where
+any kind of UART can sit on the other side.
 
 `line_time_ms()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25019).
 

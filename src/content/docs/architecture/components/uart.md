@@ -182,12 +182,15 @@ same times in C++ at run time, see [Character Times](#character-times).
 
 `uart.line_time_ms(uart_id, byte_count)` is `wire_time_ms()` for a UART whose bytes really cross a serial line at its
 baud rate. It returns `None` for a UART marked with `uart.mark_unclocked` that has no such line, such as `tcp_uart`,
-`virtual_uart` or `ble_nus`, whose baud rate is only nominal. A `usb_uart` channel still sends on a serial line behind
-the adapter, so it is timed (see [UARTs Without Line Timing](#uarts-without-line-timing)). Use it for the peers of a
-bridge, where any kind of UART can sit on the other side:
+`virtual_uart` or `ble_nus`, whose baud rate is only nominal. A `usb_uart` channel of a USB serial chip (CP210x, CH34x,
+FTDI and the like) still sends on a serial line behind the adapter, so it is timed; an `ESP_JTAG` channel is not (see
+[UARTs Without Line Timing](#uarts-without-line-timing)). Use it for the peers of a bridge, where any kind of UART can
+sit on the other side:
 
 ```python
-wire_ms = max((uart.line_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
+from esphome.components.uart import line_time_ms
+
+wire_ms = max((line_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
 ```
 
 `line_time_ms()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25019).
@@ -371,9 +374,7 @@ gap between them says nothing about where a frame ends:
 - `ble_nus` receives BLE packets.
 
 These UARTs mark their declared id with `uart.mark_unclocked` in `CONFIG_SCHEMA`. A new UART like them, a component
-that provides a `uart::UARTComponent` rather than a `UARTDevice`, does the same. One that still sends the bytes on a
-serial line at its baud rate, as a `usb_uart` channel does, uses `uart.mark_serial_adapter` instead, which also marks
-it unclocked but keeps it timed by `line_time_ms()`:
+that provides a `uart::UARTComponent` rather than a `UARTDevice`, does the same:
 
 ```python
 import esphome.codegen as cg
@@ -391,6 +392,9 @@ CONFIG_SCHEMA = cv.Schema(
     }
 ).extend(cv.COMPONENT_SCHEMA)
 ```
+
+One that still sends the bytes on a serial line at its baud rate, as a `usb_uart` channel of a USB serial chip does,
+uses `uart.mark_serial_adapter` in place of `uart.mark_unclocked`. It is still unclocked, but `line_time_ms()` times it.
 
 A UART device that ends a frame after a quiet gap calls `uart.is_unclocked(config[CONF_UART_ID])` from `to_code`
 (`CONF_UART_ID` is in `esphome.const`) and waits longer on such a UART, or does not rely on the gap. The marks are made

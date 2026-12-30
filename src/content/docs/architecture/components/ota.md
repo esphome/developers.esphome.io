@@ -154,8 +154,9 @@ async def to_code(config: ConfigType) -> None:
 ```
 
 On ESP8266 this compiles in a check of the image's structure (`USE_OTA_WITHOUT_MD5`): when no MD5 was set, the
-segment tables of the boot loader and the app must end exactly at the bytes received and match their checksums, so a
-truncated or damaged upload is refused instead of being installed. An update that has an MD5 is still checked by its
+boot loader must fit in the first 4 KB and the app's segment tables must end exactly at the bytes received, with
+matching checksums, so a truncated or damaged upload is refused instead of being installed. A gzip-compressed image
+is not checked this way. An update that has an MD5 is still checked by its
 MD5, and a build where no platform asks for the check leaves it out. Only the ESP8266 backend has this check; on
 other platforms the define changes nothing.
 

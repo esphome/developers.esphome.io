@@ -250,6 +250,29 @@ if (payload.back() == '\n')
 
 `data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
 
+`StringRef` also has the read-only search and compare members of `std::string`: `find`, `rfind`, `find_first_of`,
+`find_last_of`, `find_first_not_of`, `find_last_not_of`, `starts_with`, `ends_with`, `compare` and `at`. The `find`
+members, `starts_with` and `ends_with` take a `StringRef`, a `std::string`, a C string or a single `char`, with the
+same position defaults as `std::string`; `compare` takes the first three, also with a position and count, and `at`
+takes a position. There are no `std::string_view` overloads. The `find` members return `std::string::npos` when
+nothing is found, `starts_with` and `ends_with` return a `bool`, `compare` returns a negative, zero or positive `int`,
+and `at` returns the character. The search and compare members never read past the end of the view, so they work on
+text that is not NUL-terminated.
+Code written for a `std::string` keeps working on a `StringRef` without a copy:
+
+```cpp
+// body is a StringRef
+auto slash = body.rfind('/');
+bool complete = body.ends_with("\r\n");
+if (body.find_first_not_of(" \t") == std::string::npos)
+  return;  // blank
+```
+
+`at()` and `compare()` never throw, because exceptions are off on the devices: `at()` is not bounds checked and, like
+`operator[]`, needs `pos < size()`, and a `compare()` whose `pos` is past the end compares an empty string.
+
+These members are available in ESPHome 2027.1.0 and later (esphome/esphome#24886).
+
 #### STL container guidelines
 
 Choose containers carefully on embedded systems:
@@ -364,7 +387,8 @@ Choose containers carefully on embedded systems:
    `StaticRingBuffer<T, N>` holds `N` elements inline, and `FixedRingBuffer<T>` allocates its capacity once with
    `init()`. Both have `push()`, `pop()`, `front()`, `size()`, `empty()`, `clear()` and iteration from oldest to newest;
    `push()` returns false when the buffer is full. `StaticRingBuffer` also has `push_front()`, for a queue that puts
-   work back to run next (ESPHome 2026.12.0 and later, esphome/esphome#22262).
+   work back to run next (ESPHome 2026.12.0 and later, esphome/esphome#22262). To pass pointers between tasks, see
+   [Queue slots outside the object](/architecture/overview/#queue-slots-outside-the-object).
 
     ```cpp
     // Good - one allocation in setup(), none after
@@ -410,12 +434,33 @@ Choose containers carefully on embedded systems:
 Note: Avoiding heap allocation after `setup()` is always required regardless of component type. The prioritization above
 is about the effort spent on container optimization (e.g., migrating from `std::vector` to `StaticVector`).
 
+#### Registering a method as a callback
+
+A subscriber registers one of its own methods with `bind_method<&MyComponent::method>(this)` from
+`esphome/core/helpers.h`, instead of a lambda that repeats the callback's argument types:
+
+```cpp
+// Before: the subscriber copies the hub's signature, and breaks if it changes
+parent->add_connect_state_callback(
+    [this](StringRef ssid, std::span<const uint8_t, 6> bssid) { this->on_connect_state_(ssid, bssid); });
+
+// After: only the handler's own signature matters
+parent->add_connect_state_callback(bind_method<&MyComponent::on_connect_state_>(this));
+```
+
+It is one pointer, so a `Callback` stores it inline instead of on the heap, and it compiles to the same code as the
+lambda. A callback manager still allocates its own list when callbacks are added. The handler gets each argument the way
+the callback's signature passes it: a reference in the signature gives it the caller's object, a value gives it a copy.
+The handler may be `protected`, since `&MyComponent::on_connect_state_` is written inside the class. When the handler
+ignores the arguments, a generic lambda is shorter: `[this](auto &&...) { this->update(); }`. `bind_method` is available
+in ESPHome 2027.1.0 and later (esphome/esphome#24454).
+
 #### Single callback slots
 
 A component that hands one subscriber (a listener, a filter) a pointer to call back stores it in an
 `InstanceCallback<R(Args...)>` from `esphome/core/helpers.h` instead of writing its own `{instance, fn}` struct. It is
 two words, an instance pointer and a plain function pointer, and it can return a value, so it also fits a filter that
-answers `bool`. The subscriber registers a capture-less lambda that casts the instance back:
+answers `bool`. The subscriber fills it with `bind_method`:
 
 ```cpp
 // In the hub
@@ -426,9 +471,7 @@ if (this->filter_.is_set() && !this->filter_.invoke(adv))
   return;
 
 // In the subscriber
-hub->set_filter({this, [](void *self, const RawAdvertisement &adv) {
-                   return static_cast<MyComponent *>(self)->accept_(adv);
-                 }});
+hub->set_filter(bind_method<&MyComponent::accept_>(this));
 ```
 
 A slot written `{}` is unset; check `is_set()` before `invoke()`. Always declare the member as `filter_{}`: the members
@@ -437,6 +480,35 @@ true. They are left out on purpose, so an array of slots (a `StaticVector` of li
 constructor, which would cost flash for every slot. For registrations that take any callable, use `Callback` or
 `CallbackManager` with a `template<typename F>` setter instead. `InstanceCallback` is available in ESPHome 2027.1.0 and
 later (esphome/esphome#23953).
+
+#### Callbacks that are freed
+
+`Callback<void(Args...)>` from `esphome/core/helpers.h` is two words. `Callback::create()` stores a callable that is at
+most one pointer, trivially copyable and not `mutable` (a `[this]` lambda) inside the `Callback` itself, and copies
+anything else to the heap, where it stays for the life of the device. That is right for a callback registered once
+in `setup()`, but a callback made per operation (one per send, request or transfer) must be freed when the operation
+ends.
+
+Such an owner makes the callback with `create_boxed()` when it does not fit inline, and calls `free_if_boxed()` when it
+is done. `free_if_boxed()` frees the heap copy and leaves the `Callback` unset; for an inline or unset callback it does
+nothing, so the owner needs no flag of its own. `is_boxed()` tells the two apart.
+
+```cpp
+// In the owner
+template<typename F> void send(const uint8_t *data, size_t len, F &&callback) {
+  using Cb = Callback<void(bool)>;
+  auto cb = Cb::fits_inline<F>() ? Cb::create(std::forward<F>(callback)) : Cb::create_boxed(std::forward<F>(callback));
+  this->queue_(data, len, cb);
+}
+
+// When the operation completes
+packet->callback.call(success);
+packet->callback.free_if_boxed();
+```
+
+A per-operation callback that boxes allocates on every operation, so callers should capture only `this` and keep the
+rest of their state in members. `is_boxed()` and `free_if_boxed()` are available in ESPHome 2027.1.0 and later
+(esphome/esphome#24307); `free_boxed()` frees without unsetting and is kept for older code.
 
 #### Constant data in flash on the ESP8266
 
@@ -699,6 +771,68 @@ The mask is converted to the register's type first. For a register wider than `i
 `int` mask such as `1 << 31` is sign-extended, so it sets or clears the higher bits too. Write `1u << 31`,
 or `1ULL << n` for a 64-bit register. `assign_bits()` is available in ESPHome
 2026.11.0 and later (esphome/esphome#21184).
+
+### Smart pointers shared between tasks
+
+When one task replaces a `std::shared_ptr` or `std::weak_ptr` member while another task copies or locks it, use
+`locked_copy()`, `locked_lock()`, `locked_replace()` and `locked_take()` (`esphome/core/helpers.h`) with one file-level
+`Mutex` per component. Without the lock the copy is undefined: the assignment can free the old control block while the
+other task still uses it.
+
+```cpp
+static Mutex pointer_lock;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+// Audio task
+std::shared_ptr<ring_buffer::RingBuffer> buffer = locked_lock(pointer_lock, this->ring_buffer_);
+
+// Main loop
+locked_replace(pointer_lock, this->ring_buffer_, new_buffer);
+```
+
+- `locked_copy()` copies a `shared_ptr` or `weak_ptr`, and `locked_lock()` turns a `weak_ptr` into a `shared_ptr`.
+- `locked_replace()` swaps in a new value, including `{}` to clear it. The new value is copied before the lock is
+  taken, so a source that another task replaces must come from `locked_copy()` first.
+- `locked_take()` clears the pointer and returns what it held, so a task can take a value under one lock.
+- The old value is released after the lock, so a destructor that frees memory never runs while it is held.
+- Reads on the task that is the only writer need no lock.
+- Do not use `std::atomic<std::shared_ptr>` or a spinlock instead. libstdc++'s atomic spins with a yield, which never
+  lets a preempted lower priority writer finish, and on chips without atomic instructions (ESP32-C3, C2) every count
+  change takes a pthread mutex, which must not be taken with interrupts off.
+
+The helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#24717).
+
+### Knowing when a TCP peer has acknowledged sent data
+
+`Socket::all_sent_acked()` (`esphome/components/socket/socket.h`) says whether the peer has acknowledged everything
+written to a socket: nothing is left unsent or waiting for an ACK. Poll it from the main loop after a write, and stop
+at a fixed limit:
+
+```cpp
+// After a successful write: check every 100 ms, at most 8 times
+this->ack_polls_ = 0;
+this->set_interval(ACK_POLL_ID, 100, [this]() {
+  if (this->sock_->all_sent_acked() || ++this->ack_polls_ >= 8)
+    this->cancel_interval(ACK_POLL_ID);
+});
+```
+
+For example, a sleepy Thread child can poll its parent after a write, so the peer's ACK arrives at once instead of a
+whole `poll_period` later, and stop polling as soon as the ACK is in.
+
+- **False when it cannot check.** It reads lwIP's state directly, which needs lwIP fast select and TCP/IP core locking.
+  Without them, or for a socket that is not loop monitored (made with a `*_loop_monitored()` factory or
+  `open(..., true)`), it returns `false`, so the caller stops at its own limit. The API sockets are monitored. The raw
+  TCP sockets used on ESP8266 and RP2 always return `false`.
+- **True is not proof of delivery.** It is also `true` when nothing on the socket can still be acknowledged: a socket
+  that is not TCP, a listening socket, or a connection that is gone.
+- **Always bound the wait.** A peer may never acknowledge.
+- **Nothing to enable.** There is no build flag; code that never calls it costs nothing.
+
+C code holding the lwIP core lock can call `esphome_lwip_tcp_all_acked(struct lwip_sock *sock)`
+(`esphome/core/lwip_fast_select.h`), next to `esphome_lwip_set_nodelay()`. It returns `true` for a socket that is not a
+live TCP connection (not TCP, listening, or gone), since nothing on it can still be acknowledged.
+
+Both are available in ESPHome 2027.1.0 and later (esphome/esphome#24250).
 
 ### Gating optional features behind conditional compilation
 

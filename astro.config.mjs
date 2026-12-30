@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import starlightBlog from "starlight-blog";
 import mermaid from "astro-mermaid";
+import { unified } from "@astrojs/markdown-remark";
 import { remarkAlert } from "remark-github-blockquote-alert";
 import { authors } from "./src/authors.mjs";
 
@@ -10,12 +11,17 @@ import { authors } from "./src/authors.mjs";
 export default defineConfig({
   site: "https://developers.esphome.io",
   markdown: {
-    remarkPlugins: [remarkAlert],
+    processor: unified({ remarkPlugins: [remarkAlert] }),
   },
   integrations: [
     mermaid({
       theme: "default",
       autoTheme: true,
+      mermaidConfig: {
+        layout: "dagre",
+        look: "classic",
+        state: { wrappingWidth: 200, minNodeWidth: 0 },
+      },
     }),
     starlight({
       title: "ESPHome Developer Documentation",
@@ -82,6 +88,7 @@ export default defineConfig({
                     "architecture/components/canbus",
                     "architecture/components/gpio",
                     "architecture/components/i2c",
+                    "architecture/components/one_wire",
                     "architecture/components/remote_base",
                     "architecture/components/spi",
                     "architecture/components/uart",
@@ -96,21 +103,27 @@ export default defineConfig({
                 "architecture/components/esp32",
                 "architecture/components/esp32_rmt",
                 "architecture/components/ipv4_allow",
+                "architecture/components/modbus",
                 "architecture/components/tcp_client_link",
                 "architecture/components/tcp_listener",
+                "architecture/components/tcp_uart",
+                "architecture/components/serial_proxy",
                 "architecture/components/web_server_idf",
                 "architecture/components/mdns",
                 "architecture/components/ota",
                 "architecture/components/ethernet",
+                "architecture/components/openthread",
                 "architecture/components/canopen",
                 "architecture/components/sendspin",
                 "architecture/components/runtime_image",
+                "architecture/components/rtttl",
                 "architecture/components/storage",
                 "architecture/components/filesystem",
                 "architecture/components/deep_sleep",
                 "architecture/components/sx126x",
                 "architecture/components/sx127x",
                 "architecture/components/gps",
+                "architecture/components/aes_ccm",
                 "architecture/components/advanced",
                 {
                   label: "Entity base classes",

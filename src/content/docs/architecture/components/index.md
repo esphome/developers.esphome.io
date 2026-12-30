@@ -498,11 +498,16 @@ These helpers are available in ESPHome 2026.11.0 and later (esphome/esphome#2146
 
 A setting of another component comes from that component's own helper, not from its keys in `fv.full_config` or
 `CORE.config`. Code that reads them copies the other component's schema and defaults, and breaks without an error
-when they change. In final validation, `logger.serial_hardware_uart()` and `logger.configured_hardware_uart()`
-(ESPHome 2026.12.0 and later, esphome/esphome#23466) say which UART the logger uses. In `to_code`,
-`network.configured_interfaces()` (esphome/esphome#23323) and `debug_scheduler_enabled()` from `esphome.core.config`
-(esphome/esphome#23451), both 2026.12.0 and later, answer for the network and the scheduler. When none fits, add one
-to the component that owns the setting.
+when they change.
+
+| Helper | Use in | Answers | Since |
+| --- | --- | --- | --- |
+| `logger.serial_hardware_uart()`, `logger.configured_hardware_uart()` | final validation | which UART the logger uses | 2026.12.0 (esphome/esphome#23466) |
+| `network.configured_interfaces()` | `to_code` | which network interfaces are configured | 2026.12.0 (esphome/esphome#23323) |
+| `debug_scheduler_enabled()` from `esphome.core.config` | `to_code` | whether `debug_scheduler` is on | 2026.12.0 (esphome/esphome#23451) |
+| `suspend_loop_enabled()` from `esphome.core.config` | `to_code` | whether `suspend_loop` is on | 2027.1.0 (esphome/esphome#24340) |
+
+When none of these fits, add one to the component that owns the setting.
 
 A hardware resource that only one component may drive is claimed through the component that owns it, and the build
 fails when a second one claims it. On the ESP8266, a component that programs hardware timer 1 calls `use_timer1()`
@@ -868,6 +873,38 @@ call.
 - A child that loses its `Component` base still needs its `dump_config` lines. Give the hub a second hub function
   (`"dump"`, with a `const char *` tag parameter) whose items call a small dump helper per child, and call it from
   the hub's `dump_config()` with the hub's `TAG`.
+
+A hub that can exist only once, which means a top-level component without `MULTI_CONF` and not a platform entry, does not
+need to store the pointer. Declare a function in its header and name it with `direct=`; the items become its body and
+the hub calls it itself:
+
+```python
+STATUS_PUBLISHER = cg.HubFunction(
+    "status",
+    cg.void,
+    [(MyHubRegisters.const_ref(), "status")],
+    define="USE_MY_HUB_STATUS_PUBLISHER",
+    direct=my_hub_ns.publish_status,
+)
+```
+
+```cpp
+// my_hub.h, in namespace esphome::my_hub and outside the class
+#ifdef USE_MY_HUB_STATUS_PUBLISHER
+void publish_status(const MyHubRegisters &status);
+#endif
+
+// my_hub.cpp, after each read
+#ifdef USE_MY_HUB_STATUS_PUBLISHER
+  publish_status(status);
+#endif
+```
+
+This saves the 4-byte pointer, its setter call and the `nullptr` check. `define=` is required. Direct functions may share
+a define only if each of them has at least one item whenever the define is set: a function without items is not defined,
+and the call to it fails to link. Code generation stops with an error when the configuration has a second `MyHub`, or
+when hubs of two different types both add items to the same function. The build fails when the parameters in the header
+and in Python differ. Available in ESPHome 2027.1.0 and later (esphome/esphome#24769).
 
 Keep a listener class when a child has its own state or timing beyond publishing what the hub passes in.
 

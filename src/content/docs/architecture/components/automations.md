@@ -22,7 +22,7 @@ This page covers how to implement all three in a component. For a minimal workin
 
 ## Triggers
 
-There are two ways to connect a trigger to an automation. Use the **callback method** (preferred) for simple cases where the forwarder only needs a single pointer. Use the **Trigger class method** when the forwarder needs extra state beyond a single pointer.
+There are two ways to connect a trigger to an automation. Use the **callback method** (preferred) for simple cases where the forwarder only needs a single pointer; a trigger that fires on a change or an edge uses its [grouped form](#triggers-that-fire-on-a-change-or-an-edge). Use the **Trigger class method** when the forwarder needs extra state beyond a single pointer.
 
 ### Callback method (preferred)
 
@@ -263,24 +263,91 @@ mqtt_client->subscribe(progmem_string(ESPHOME_F("livingroom/ota_mode")), [](cons
 }, 1);
 ```
 
+### Triggers that fire on a change or an edge
+
+A trigger that has to remember the previous value (on_turn_on fires only when the light goes from off to on,
+on_speed_set only when the speed changes) does not need a `Trigger` class either. Describe each on_* key as a
+`GroupedAutomation` and pass them to `build_grouped_callback_automations`, which keeps zero-initialised copies of the
+watched values and registers every automation of the callback as one generated function:
+
+```python
+_TRIGGER_AUTOMATIONS = (
+    automation.GroupedAutomation(
+        CONF_ON_TURN_ON, lambda light: light.remote_values.is_on(), automation.ENTERED
+    ),
+    automation.GroupedAutomation(
+        CONF_ON_TURN_OFF,
+        when="!{parent}->current_values.is_on()",
+        callback_method="add_target_state_reached_callback",
+    ),
+    automation.GroupedAutomation(CONF_ON_STATE),
+)
+
+# In to_code:
+await automation.build_grouped_callback_automations(
+    var, config, "add_remote_values_callback", _TRIGGER_AUTOMATIONS
+)
+```
+
+- `watched` gets the parent and returns the value the filter reads; `last_type` is the type of the kept copy
+  (by default the type of the first of `args`, else `cg.bool_`).
+- The edge filters are `automation.ENTERED` (edge into true), `automation.LEFT` (edge out of true) and
+  `automation.enters(X)` (edge into the value X; a non-bool X needs `last_type` or `args`, and pointer types are
+  rejected). Edges on one callback list with the same watched value and copy type share one copy, so the on_play,
+  on_pause and on_idle of a media player keep one previous state between them.
+- `automation.CHANGE_TRIGGER.changed` runs on any change and keeps one copy per automation (text is watched as a
+  null-terminated `const char *` and compared as text). It renders as `esphome::internal::change_trigger::changed()`
+  from `esphome/core/automation.h`, under `internal`, so no YAML id has to be reserved for it. A non-owning `last_type`
+  such as `StringRef` points at the watched value's bytes, which must stay valid and unchanged until the next state
+  change replaces the copy: freed bytes leave it dangling. The `const char *` copy keeps the pointer, not the text: the
+  text must stay unchanged until the watched value points somewhere else. In both cases a buffer rewritten in place
+  compares equal to itself and the change is not reported.
+- The kept copy is a function-local static, so it starts at zero (`false`, `0`, an empty `StringRef`, `nullptr`), not
+  at the parent's value. The first callback compares against that: `ENTERED` fires if the watched value is already
+  true, `LEFT` cannot fire, `enters(X)` fires if the value is already X and X is not zero, and `changed` fires unless
+  the first value is zero or empty text. A `Trigger` class that seeds its copy from the parent in its constructor
+  compares against the value at construction instead.
+- `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
+  with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
+  `{parent}`. It is tested after the filter.
+- `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. That
+  list must take a `void()` callback. Entries are built in entry order, so a lambda can name the `automation_id` of an
+  earlier entry's automation, and each list is registered once.
+- `params` gives the parameters of the builder's own callback when it passes arguments, such as media_player's
+  `add_on_state_callback`, which passes the new state: `params=[(MediaPlayerState, "state")]`. The generated function
+  takes them; the automations are called without them. Read the value from the parent in `watched`, as an argument is
+  stale once an action publishes again from inside the callback.
+- Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`. A list
+  without `params` that has a single automation with no filter registers it directly, with or without a `when`.
+- Edge copies are stored before any automation runs, and each edge automation runs only while its value is still the
+  one this call read. An action that publishes again from inside the callback runs the generated function inside this
+  one, which runs every edge it sees; the outer call then skips the edges whose value has moved, so none runs twice.
+  This also skips the later automations on the edge the outer call read, since that value is gone. If the value moved
+  away and came back, the outer call still runs its edge: it entered twice.
+
+These are available in ESPHome 2027.1.0 and later: the builder
+([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)), `params`
+([esphome/esphome#24701](https://github.com/esphome/esphome/pull/24701)) and the shared edge copies
+([esphome/esphome#24710](https://github.com/esphome/esphome/pull/24710)).
+
 ### Trigger class method
 
-Use this when the trigger needs **mutable state beyond a single `Automation*` pointer** (e.g. tracked previous state for edge detection, or timing logic). A forwarder struct must be pointer-sized with only an `Automation*` field, so any additional state requires a full `Trigger` subclass.
+Use this when the trigger needs **mutable state beyond a single `Automation*` pointer** (e.g. timing logic). A trigger that fires on a change or an edge needs no class: use [grouped callback automations](#triggers-that-fire-on-a-change-or-an-edge). A forwarder struct must be pointer-sized with only an `Automation*` field, so any additional state requires a full `Trigger` subclass.
 
 #### Python
 
 Declare the trigger class and reference it in the schema:
 
 ```python
-TurnOnTrigger = my_ns.class_(
-    "TurnOnTrigger", automation.Trigger.template()
+ReleaseTrigger = my_ns.class_(
+    "ReleaseTrigger", automation.Trigger.template(cg.uint32)
 )
 
 CONFIG_SCHEMA = cv.Schema({
     cv.GenerateID(): cv.declare_id(MyComponent),
-    cv.Optional(CONF_ON_TURN_ON): automation.validate_automation(
+    cv.Optional(CONF_ON_RELEASE): automation.validate_automation(
         {
-            cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(TurnOnTrigger),
+            cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(ReleaseTrigger),
         }
     ),
 }).extend(cv.COMPONENT_SCHEMA)
@@ -291,18 +358,17 @@ In `to_code`, use `build_automation`:
 ```python
 async def to_code(config: ConfigType) -> None:
     var = await cg.new_component(config)
-    for conf in config.get(CONF_ON_TURN_ON, []):
+    for conf in config.get(CONF_ON_RELEASE, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
-        await automation.build_automation(trigger, [], conf)
+        await automation.build_automation(trigger, [(cg.uint32, "duration")], conf)
 ```
 
 Several such triggers on one parent go in a module-level `_TRIGGER_AUTOMATIONS` tuple of `(conf_key, args)` pairs. `build_trigger_automations` instantiates each entry's class from its `CONF_TRIGGER_ID`, passing `var` to the constructor (nothing when `var` is `None`), and builds the automations:
 
 ```python
 _TRIGGER_AUTOMATIONS = (
-    (CONF_ON_TURN_ON, []),
-    (CONF_ON_TURN_OFF, []),
-    (CONF_ON_SPEED_SET, [(cg.int_, "x")]),
+    (CONF_ON_RELEASE, [(cg.uint32, "duration")]),
+    (CONF_ON_DOUBLE_CLICK, []),
 )
 
 
@@ -313,27 +379,36 @@ async def to_code(config: ConfigType) -> None:
 
 #### C++
 
-Define the trigger class in `automation.h`. This example fires only on the off-to-on transition, requiring mutable state (`last_on_`) that cannot be stored in a pointer-sized forwarder:
+Define the trigger class in `automation.h`. This example fires on release with how long the parent was on, so it
+keeps the time the parent turned on (`on_since_`):
 
 ```cpp
-class TurnOnTrigger final : public Trigger<> {
+class ReleaseTrigger final : public Trigger<uint32_t> {
  public:
-  explicit TurnOnTrigger(MyComponent *parent) : parent_(parent) {
+  explicit ReleaseTrigger(MyComponent *parent) {
     parent->add_on_state_callback([this](bool state) {
-      if (state && !this->last_on_)
-        this->trigger();
-      this->last_on_ = state;
+      if (state == this->on_)
+        return;
+      this->on_ = state;
+      const uint32_t now = millis();
+      if (state) {
+        this->on_since_ = now;
+      } else {
+        this->trigger(now - this->on_since_);
+      }
     });
-    this->last_on_ = parent->get_state();
   }
 
  protected:
-  MyComponent *parent_;
-  bool last_on_;
+  uint32_t on_since_{0};
+  bool on_{false};
 };
 ```
 
-The trigger needs to track mutable state (`last_on_`) across callback invocations. A forwarder struct must contain only a single `Automation*` field -- it cannot store extra state. When the trigger logic requires additional fields, use a `Trigger` subclass instead. The `Trigger` base class manages the connection to the `Automation` object.
+The trigger needs to track mutable state (`on_since_`) across callback invocations, and the grouped form keeps only a
+copy of the watched value, not a time. A forwarder struct must contain only a single `Automation*` field -- it cannot
+store extra state. When the trigger logic requires additional fields, use a `Trigger` subclass instead. The `Trigger`
+base class manages the connection to the `Automation` object.
 
 #### Triggers that are components
 
@@ -461,6 +536,80 @@ Prefer a callback (above) when the parent already has a callback list for the ev
 
 When each automation needs its own stored value next to it, such as a threshold the hub compares against, build the automations one at a time with `automation.new_automation(args, conf)` and pass each one to the hub's own setter with that value. It returns the `Automation<args>` with its actions and no trigger.
 
+### Automations the component stops
+
+Use `automation.build_trigger_target` when the component itself fires an automation and also stops it, such as the
+template switch `turn_on_action`, which stops the previous action before the next one starts. If the component only
+fires the automation, use `build_trigger_callback` or `build_callback_automation` instead.
+
+The component keeps a `TriggerTarget<Ts...>` member, which is one function pointer, the same size as the `Trigger`
+member it replaces. It has the same `trigger()` and `stop_action()` as `Trigger`, and `has_value()` says whether codegen
+set an automation, so no flag is needed to mirror it. A default constructed target does nothing.
+
+The template switch:
+
+```cpp
+class TemplateSwitch final : public switch_::Switch, public Component {
+ public:
+  void set_turn_on_action(TriggerTarget<> target) { this->turn_on_action_ = target; }
+  void set_turn_off_action(TriggerTarget<> target) { this->turn_off_action_ = target; }
+
+ protected:
+  void write_state(bool state) override {
+    this->prev_action_.stop_action();
+    this->prev_action_ = state ? this->turn_on_action_ : this->turn_off_action_;
+    this->prev_action_.trigger();
+  }
+
+  TriggerTarget<> turn_on_action_;
+  TriggerTarget<> turn_off_action_;
+  TriggerTarget<> prev_action_;  // a copy, not a pointer: same size, no null checks
+};
+```
+
+```python
+async def to_code(config: ConfigType) -> None:
+    ...
+    if (conf := config.get(CONF_TURN_ON_ACTION)) is not None:
+        cg.add(
+            var.set_turn_on_action(
+                await automation.build_trigger_target([], conf, stoppable=True)
+            )
+        )
+```
+
+The first argument is the automation's arguments, as for `build_automation`, for example `[(float, "x")]`. The target
+passes each one on as a `const T *`, and C++ has no pointer to a reference, so give the plain type rather than `T &`;
+`trigger()` still takes it by `const` reference.
+
+- Pass the target to a setter, never to the parent's constructor. An action that refers to the parent waits for the
+  parent's id, so the parent must exist first.
+- Pass `stoppable=True` when the component records the target as its previous action, or stops it, before calling
+  `trigger()`, as `write_state()` does above. Then an action that stops the automation from inside it (a
+  `turn_on_action` that turns the same switch off) skips the actions after it, as with an `Automation`. It costs one
+  byte of RAM for each automation made only of inline actions that has two or more steps, a loop, or a condition that
+  can stop; an automation that keeps its `Automation` (see below) needs no extra byte. Leave it out when the component
+  records the previous action only after `trigger()`.
+
+An automation made only of inline actions becomes one generated function with no `Automation` or action objects, and
+a small template in `automation.h` calls it on `trigger()`. An automation with a deferring action (`delay`,
+`wait_until`, ...) or an automation id set by hand keeps its `Automation`, and the target forwards to it.
+
+It is available in ESPHome 2027.1.0 and later ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136),
+pending).
+
+`trigger_if_idle()` runs the automation unless a kept `Automation` is still running from an earlier trigger. Use it
+where a `Trigger` member was asked `is_action_running()` before `trigger()`. An automation made only of inline actions
+is never still running, so it runs every time. The light automation effect calls it from `apply()`, which runs every
+loop, so a sequence with a `delay` finishes before it starts again:
+
+```cpp
+void apply() override { this->sequence_.trigger_if_idle(); }
+```
+
+It is available in ESPHome 2027.1.0 and later
+([esphome/esphome#24383](https://github.com/esphome/esphome/pull/24383)).
+
 ### When to use which method
 
 | Scenario | Method | Example |
@@ -474,7 +623,8 @@ When each automation needs its own stored value next to it, such as a threshold 
 | Trigger with no arguments that is a component | `build_component_automation` | `esphome on_boot` -- `StartupCallback` calls the generated function from `setup()` ([esphome/esphome#21989](https://github.com/esphome/esphome/pull/21989), pending) |
 | Fire when a float enters `above`/`below` | `new_value_range_trigger` | `sensor on_value_range` -- the trigger keeps `previous`, the bounds come from one generated `ValueRange` function ([esphome/esphome#21817](https://github.com/esphome/esphome/pull/21817), pending) |
 | Hub fires the event itself, no other listeners | `AutomationList` | [`wiegand on_key`](https://github.com/esphome/esphome/blob/dev/esphome/components/wiegand/wiegand.h) -- `AutomationList<WIEGAND_ON_KEY_COUNT, uint8_t>` ([esphome/esphome#21790](https://github.com/esphome/esphome/pull/21790), pending) |
-| Extra state needed | Trigger class | [`fan on_turn_on`](https://github.com/esphome/esphome/blob/dev/esphome/components/fan/automation.h) -- `FanTurnOnTrigger` tracks `last_on_` for edge detection (mutable state, can't be a forwarder) |
+| Component stops its automation | `build_trigger_target` | `template switch turn_on_action` -- `write_state()` stops the previous `TriggerTarget<>` before it triggers the next ([esphome/esphome#24136](https://github.com/esphome/esphome/pull/24136), pending) |
+| Previous value or edge (on_turn_on, on_speed_set) | Grouped callback automations | `light on_turn_on` -- `automation.ENTERED` keeps one bool per watched value ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285), [esphome/esphome#24710](https://github.com/esphome/esphome/pull/24710)) |
 | Complex logic (timing, state machine) | Trigger class | [`binary_sensor on_multi_click`](https://github.com/esphome/esphome/blob/dev/esphome/components/binary_sensor/automation.h) -- `MultiClickTrigger` with timing, cooldown, and multiple state fields |
 
 ### Triggers with short-lived arguments

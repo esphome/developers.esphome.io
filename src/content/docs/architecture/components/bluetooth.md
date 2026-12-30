@@ -152,10 +152,8 @@ Without this call, `resolve_irk()` compiles to a stub that returns `false`.
 
 ### Encrypted advertisements
 
-`ble_device_base/ble_aes_ccm.h` provides `aes_ccm_auth_decrypt()` and `aes128_encrypt_block()` for
-payload formats that encrypt advertisements (BTHome v2, Xiaomi MiBeacon). Both run on a
-self-contained software AES, so they behave identically on every platform and are covered by host
-unit tests.
+Payload formats that encrypt their advertisements (BTHome v2, Xiaomi MiBeacon) are decrypted with the
+[aes_ccm](/architecture/components/aes_ccm) component.
 
 ### Xiaomi MiBeacon devices
 
@@ -301,6 +299,28 @@ In Python, declare the codegen class with `BLEHub` as a parent so `use_id(BLEHub
 MyTracker = my_ns.class_("MyTracker", ble_device_base.BLEHub, cg.Component)
 ```
 
+## ESP32 scan duplicate filter
+
+The ESP32, ESP32-C3 and ESP32-S3 controllers can drop advertisements they have already reported
+(`scan_duplicate` in `esp_ble_scan_params_t`). ESPHome never turns this on, so `esp32_ble` sets the
+filter's cache to its smallest size, 10 devices, which saves about 1 KB of RAM.
+
+A component that starts a scan with duplicate filtering on asks for the cache size it needs from
+`to_code`. When several components ask, the largest request wins.
+
+```python
+from esphome.components import esp32_ble
+
+
+async def to_code(config):
+    esp32_ble.request_scan_duplicate_cache_size(100)
+```
+
+A request raises an error once the size is written, which happens after every component's `to_code` has run,
+or when it is above 1000. On other variants it does nothing. A user's `CONFIG_BT_CTRL_SCAN_DUPL_CACHE_SIZE` (C3/S3)
+or `CONFIG_BTDM_SCAN_DUPL_CACHE_SIZE` (ESP32) in `sdkconfig_options` overrides any request.
+`request_scan_duplicate_cache_size()` is available in ESPHome 2027.1.0 and later (esphome/esphome#24504).
+
 ## Migrating from the esp32-only API
 
 Before `ble_device_base`, the shared BLE types lived in `esp32_ble_tracker`. External components
@@ -375,3 +395,36 @@ this->parent_->write_char(this->char_handle_, pkt->data, pkt->length);
 ```
 
 `write_char()` and `find_char_handle()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23901).
+
+## BLE server connections
+
+A component that notifies or indicates through `esp32_ble_server` can size each payload to what the connected client
+accepts. Per-client MTU tracking is opt-in so configs that do not use it pay no flash or RAM. Call
+`request_client_mtu()` from `to_code` to compile it in:
+
+```python
+from esphome.components import esp32_ble_server
+
+
+async def to_code(config):
+    esp32_ble_server.request_client_mtu()
+```
+
+`get_client_mtu(conn_id)` returns the ATT MTU negotiated on that connection. It is 23, the default ATT MTU, until the
+client negotiates a larger one, and for a `conn_id` that is not connected. A notification carries at most the MTU
+minus 3 bytes of value, and an attribute value is at most 512 bytes:
+
+```cpp
+#include "esphome/components/esp32_ble_server/ble_server.h"
+
+uint16_t mtu = esp32_ble_server::global_ble_server->get_client_mtu(conn_id);
+size_t max_value_len = std::min<size_t>(mtu - 3, 512);  // 3-byte ATT header, 512-byte attribute limit
+```
+
+The value is always 23 inside `on_connect`, because the MTU exchange comes later, and inside `on_disconnect`, because
+the client has already been removed. Read it when you are about to send instead. It only tracks exchanges started by
+the remote client; if this device started the exchange as a `ble_client`, the value is not updated. A characteristic's
+`notify()` sends the same value to every subscribed client, so with several clients connected, size it for the
+smallest MTU.
+
+`request_client_mtu()` and `get_client_mtu()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24612).

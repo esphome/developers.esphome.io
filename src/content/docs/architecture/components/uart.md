@@ -142,6 +142,51 @@ A UART that drops what is written to it, such as a tap that only listens, passes
 `require_tx=True`; devices that only receive are not affected. Call it from `CONFIG_SCHEMA`, like `inherit_settings()`.
 It is a plain function, not a coroutine. It is available in ESPHome 2027.1.0 and later (esphome/esphome#22451).
 
+### Timing a serial line in code generation
+
+A component that waits for bytes on another line can size that wait from the line's settings in `to_code`.
+`uart.wire_time_ms(uart_id, byte_count)` returns how many milliseconds `byte_count` bytes take on the line of
+`uart_id`. It counts the start bit, the data bits, a parity bit when parity is not `NONE`, and the stop bits, so 8E1
+and 8N2 are timed correctly. Data bits that were not set count as 8, stop bits as 1. When `uart_id` was given to
+`uart.inherit_settings()`, the settings of the source UART are used, following every hop. The result is a `float` and
+is not rounded; it is `None` when the UART has no baud rate.
+
+`bridged_peers(full_config, uart_id)` from `esphome.components.uart.bridge` returns the ids of the UARTs that a
+`uart` bridge connects to `uart_id`, whichever side of the bridge `uart_id` is on. Pass the whole configuration
+(`CORE.config` in `to_code`) and the `ID` itself. It returns an empty list when no bridge uses the UART, and
+ignores bridges of other platforms.
+
+`wire_time_ms()` reads every UART from `CORE.config`, so call it from `to_code`. Both are plain functions, not
+coroutines:
+
+```python
+import math
+
+import esphome.codegen as cg
+from esphome.components.uart import wire_time_ms
+from esphome.components.uart.bridge import bridged_peers
+from esphome.const import CONF_ID
+from esphome.core import CORE
+from esphome.types import ConfigType
+
+MAX_FRAME_SIZE = 256
+
+
+async def to_code(config: ConfigType) -> None:
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    # Wait for a whole request and reply on the slowest serial line bridged to this link
+    peers = bridged_peers(CORE.config, config[CONF_ID])
+    wire_ms = max((wire_time_ms(peer, 2 * MAX_FRAME_SIZE) or 0 for peer in peers), default=0)
+    cg.add(var.set_reply_timeout(1000 + math.ceil(wire_ms)))
+```
+
+The `modbus_tcp_uart` component proposed in esphome/esphome#20061 sizes its reply and broadcast waits this way, so a
+Modbus TCP request that a bridge forwards to a slow RS-485 line is not timed out before the reply comes back. For the
+same times in C++ at run time, see [Character Times](#character-times).
+
+`wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).
+
 ## C++
 
 The C++ class for this example component is quite simple.
@@ -361,6 +406,70 @@ uint32_t gap_us = std::max<uint32_t>(1750, this->parent_->wire_time_us(7) / 2 + 
 On the UARTs listed above these times describe the configured line, not when the bytes arrive.
 
 `bits_per_char()` and `wire_time_us()` are available in ESPHome 2026.12.0 and later (esphome/esphome#21273).
+
+## ESP8266 Software Serial
+
+On ESP8266, a UART that cannot get a hardware port uses `SoftwareSerial`, which cannot receive while it sends. A device
+that must allow for that, for example by waiting for a quiet line before it sends, calls
+`uart.esp8266_uses_software_serial(bus)` in its final validation to learn whether the bus gets software serial.
+
+`bus` is the UART's own config, from `fv.get_declaring_config()`. It is a plain function, not a coroutine, and it reads
+the logger's config, so call it from final validation only, and on ESP8266 only. Final validation cannot add code, so
+keep the answer in `CORE.data` for `to_code`:
+
+```python
+from dataclasses import dataclass
+
+import esphome.codegen as cg
+from esphome.components import uart
+from esphome.const import CONF_UART_ID
+from esphome.core import CORE, core_data_accessor
+import esphome.final_validate as fv
+from esphome.types import ConfigType
+
+DOMAIN = "my_display"
+
+
+@dataclass
+class MyDisplayData:
+    software_serial: bool = False
+
+
+_get_data = core_data_accessor(DOMAIN, MyDisplayData)
+
+
+def _final_validate(config: ConfigType) -> None:
+    if CORE.is_esp8266 and uart.esp8266_uses_software_serial(
+        fv.get_declaring_config(config[CONF_UART_ID])
+    ):
+        _get_data().software_serial = True
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+async def to_code(config: ConfigType) -> None:
+    ...
+    if _get_data().software_serial:
+        cg.add_define("USE_MY_DISPLAY_QUIET_LINE_WAIT")
+```
+
+It returns `True` when `setup()` opens the bus with software serial. `setup()` opens a hardware port only when the
+pins match one: GPIO1/GPIO3 or GPIO15/GPIO13 for UART0, GPIO2/GPIO8 for UART1, whose RX pin is normally left out. So
+it returns `True`:
+
+- for pins that match no hardware port, including pins mixed from two pairs, such as GPIO1/GPIO13;
+- for the UART0 pins that a logger with `hardware_uart: UART0` or `UART0_SWAP` does not use: with a logger on UART0,
+  GPIO15/GPIO13 get software serial, and with `UART0_SWAP`, GPIO1/GPIO3 do.
+
+A logger on UART1, or with `baud_rate: 0`, leaves both UART0 pairs to the bus. Only one bus can have UART0: a second
+bus on UART0 pins also gets software serial at boot, but the function does not check this and returns `False` for
+that bus.
+
+esphome/esphome#21697 uses it in `nextion` to build in the wait for a quiet line only when `command_spacing` is
+greater than zero on an ESP8266 software serial bus.
+
+`uart.esp8266_uses_software_serial()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25008).
 
 ## UARTs Without a Wire
 

@@ -483,7 +483,7 @@ therefore needs no locks or revalidation against an entity changing under a pend
 from a callback that runs inside `perform()`. The one exception: a call that stores an index into options a runtime
 setter can replace (such as `Fan::set_supported_preset_modes()`) checks that index before `perform()` applies it.
 
-### Queue slots in word-only memory
+### Queue slots outside the object
 
 `LockFreeQueue<T, SIZE>` (`esphome/core/lock_free_queue.h`) passes pointers between two tasks, or from an interrupt to
 the main loop, with exactly one producer and one consumer. `EventPool<T, SIZE>` (`esphome/core/event_pool.h`) hands out
@@ -492,18 +492,21 @@ keeps one slot empty; with more, `push()` can fail and the object is lost to the
 
 On the original ESP32, the spare instruction RAM (IRAM) allows only aligned 32-bit access and a normal `malloc()`
 never uses it. Both classes can keep their memory there: slot arrays come from `word_only_alloc()` and pooled objects
-from `word_only_calloc()`. Both use that memory while it has room and internal DRAM after that. On other targets the
-same memory is a normal heap buffer.
+from `word_only_calloc()`. Both use that memory while it has room and internal DRAM after that. On other targets,
+pooled objects are in a normal heap buffer, and slot arrays go to PSRAM when the build has it enabled and there is room,
+otherwise to internal RAM (esphome/esphome#24854). A queue or pool with such a slot array must not be used by an
+interrupt that can run while the flash cache is off, because PSRAM cannot be reached then.
 
-For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves to a word-only
-buffer. The slots only ever hold whole pointers, so they are safe in that memory; the indices and the drop counter
-stay in the object. `NotifyingLockFreeQueue` does not take the parameter.
+For a queue, set the third template parameter, `HEAP_SLOTS`, to `true`. The slot array then moves out of the object: to
+word-only memory on the original ESP32, and to PSRAM or internal RAM on other targets. PSRAM has no access size limit,
+and word-only memory is safe too because the slots only ever hold whole pointers. The indices and the drop counter stay
+in the object. `NotifyingLockFreeQueue` does not take the parameter.
 
 For a pool, the third template parameter is an `EventPoolStorage`:
 
 - `EventPoolStorage::EVENT_POOL_STORAGE_INLINE` (the default) keeps the free list slots inside the pool and the
   objects in internal RAM, as before.
-- `EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to a word-only buffer. The
+- `EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to such a buffer too. The
   objects stay in internal RAM.
 - `EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY` also takes every object from the word-only heap. `T` must then be a
   trivial type whose size is a whole number of 32-bit words and whose alignment is 4 bytes (host builds also accept a
@@ -515,7 +518,7 @@ For a pool, the third template parameter is an `EventPoolStorage`:
 ```cpp
 // Slots inside the object, as before (the default)
 LockFreeQueue<Event, 32> queue_;
-// Slots in a word-only buffer
+// Slots in word-only memory on the original ESP32, PSRAM or internal RAM elsewhere
 LockFreeQueue<Event, 32, true> word_queue_;
 EventPool<Event, 31, EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS> pool_;
 ```
@@ -537,7 +540,7 @@ word_copy(slot, &event, sizeof(Event) / sizeof(uint32_t));
 this->word_queue_.push(slot);
 ```
 
-With a word-only slot array, the array is allocated when the queue or pool is constructed, and that can fail.
+With a slot array on the heap, the array is allocated when the queue or pool is constructed, and that can fail.
 `slots_allocated()` returns `false` then, and the queue or pool must not be used. Check it in `setup()`:
 
 ```cpp
@@ -551,7 +554,8 @@ void MyComponent::setup() {
 
 `EventPool::warm()` also returns `false` in that case. The defaults compile to the same code as before.
 
-These options are available in ESPHome 2027.1.0 and later (esphome/esphome#24551).
+These options, and slot arrays in PSRAM, are available in ESPHome 2027.1.0 and later (esphome/esphome#24551,
+esphome/esphome#24854).
 
 ## Further reading
 

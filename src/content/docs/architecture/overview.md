@@ -505,9 +505,9 @@ in the object. `NotifyingLockFreeQueue` does not take the parameter.
 For a pool, the third template parameter is an `EventPoolStorage`:
 
 - `EventPoolStorage::EVENT_POOL_STORAGE_INLINE` (the default) keeps the free list slots inside the pool and the
-  objects in internal RAM, as before.
-- `EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array to such a buffer too. The
-  objects stay in internal RAM.
+  objects in internal RAM, unless the fourth parameter allows [PSRAM](#pooled-objects-in-psram).
+- `EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY_SLOTS` moves the free list slot array out of the pool, as
+  `HEAP_SLOTS` does for a queue. The objects are placed as with `EVENT_POOL_STORAGE_INLINE`.
 - `EventPoolStorage::EVENT_POOL_STORAGE_WORD_ONLY` also takes every object from the word-only heap. `T` must then be a
   trivial type whose size is a whole number of 32-bit words and whose alignment is 4 bytes (host builds also accept a
   larger alignment); a type that breaks either rule fails to compile. The pool zeroes an object a word at a time when it
@@ -556,6 +556,27 @@ void MyComponent::setup() {
 
 These options, and slot arrays in PSRAM, are available in ESPHome 2027.1.0 and later (esphome/esphome#24551,
 esphome/esphome#24854).
+
+### Pooled objects in PSRAM
+
+A pool of large objects can use several kilobytes of internal RAM at its busiest, and it keeps that memory until the
+next restart. The fourth template parameter of `EventPool` takes `RAMAllocator` flags for the objects. The default is
+`ALLOC_INTERNAL`. With `NONE`, objects come from PSRAM when the board has it, and from internal RAM when it does not or
+when PSRAM is full:
+
+```cpp
+EventPool<Packet, 15, EventPoolStorage::EVENT_POOL_STORAGE_INLINE, RAMAllocator<Packet>::NONE> packet_pool_;
+```
+
+Objects are still created when they are first needed, or all at once by `warm()`. Before you allow PSRAM, check that:
+
+- `Packet` has no `std::atomic` members. The original ESP32 has no atomic operations in PSRAM.
+- No interrupt handler that can run while the flash cache is off touches an object. PSRAM cannot be reached then.
+- No peripheral uses DMA on a buffer inside an object. The original ESP32 cannot use DMA with PSRAM.
+
+The pool keeps its own indices inside the pool object. The flags have no effect with `EVENT_POOL_STORAGE_WORD_ONLY`.
+
+This parameter is available in ESPHome 2027.1.0 and later (esphome/esphome#24822).
 
 ## Further reading
 

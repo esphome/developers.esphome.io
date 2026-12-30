@@ -564,7 +564,7 @@ when PSRAM is full:
 EventPool<Packet, 15, EventPoolStorage::EVENT_POOL_STORAGE_INLINE, RAMAllocator<Packet>::NONE> packet_pool_;
 ```
 
-Objects are still created only when they are first needed. Before you allow PSRAM, check that:
+Objects are still created when they are first needed, or all at once by `warm()`. Before you allow PSRAM, check that:
 
 - `Packet` has no `std::atomic` members. The original ESP32 has no atomic operations in PSRAM.
 - No interrupt handler that can run while the flash cache is off touches an object. PSRAM cannot be reached then.

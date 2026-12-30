@@ -251,11 +251,13 @@ if (payload.back() == '\n')
 `data()`, `front()` and `back()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23974).
 
 `StringRef` also has the read-only search and compare members of `std::string`: `find`, `rfind`, `find_first_of`,
-`find_last_of`, `find_first_not_of`, `find_last_not_of`, `starts_with`, `ends_with`, `compare` and `at`. They take the
-same arguments and defaults as the `std::string` members for a `StringRef`, a `std::string`, a C string or a single
-`char`; there are no `std::string_view` overloads. The `find` members return `std::string::npos` when nothing is
-found, `starts_with` and `ends_with` return a `bool`, `compare` returns a negative, zero or positive `int`, and `at`
-returns the character. None of them reads past the end of the view, so they work on text that is not NUL-terminated.
+`find_last_of`, `find_first_not_of`, `find_last_not_of`, `starts_with`, `ends_with`, `compare` and `at`. The `find`
+members, `starts_with` and `ends_with` take a `StringRef`, a `std::string`, a C string or a single `char`, with the
+same position defaults as `std::string`; `compare` takes the first three, also with a position and count, and `at`
+takes a position. There are no `std::string_view` overloads. The `find` members return `std::string::npos` when
+nothing is found, `starts_with` and `ends_with` return a `bool`, `compare` returns a negative, zero or positive `int`,
+and `at` returns the character. The search and compare members never read past the end of the view, so they work on
+text that is not NUL-terminated.
 Code written for a `std::string` keeps working on a `StringRef` without a copy:
 
 ```cpp

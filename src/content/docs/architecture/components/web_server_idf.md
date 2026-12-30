@@ -1,6 +1,9 @@
 ---
-title: "Streaming HTTP responses with web_server_idf"
+title: "Handling requests and streaming responses with web_server_idf"
 ---
+
+A component can answer requests on the shared web server with a handler, see [Request handlers](#request-handlers),
+and on ESP32 it can keep a response open as a stream.
 
 `web_server_idf::AsyncStreamResponse` keeps one HTTP response open for as long as the client stays connected and
 lets a component write to it from the main loop without blocking. The web server's event stream (`/events`) is

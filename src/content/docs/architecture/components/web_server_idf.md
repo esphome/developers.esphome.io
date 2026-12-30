@@ -97,3 +97,76 @@ CONFIG_SCHEMA = cv.All(cv.Schema({...}), _register_httpd_clients)
 ```
 
 See the [Socket Consumption API](/architecture/components/socket_consumption_api/) for other sockets.
+
+## Request handlers
+
+A component serves requests on the shared web server by adding an `AsyncWebHandler` to `web_server_base`.
+`canHandle()` decides whether the handler takes a request, `handleBody()` receives a raw body, and `handleRequest()`
+answers. The first handler whose `canHandle()` returns true gets the request; without one the reply is 404.
+
+```cpp
+class MyApi : public Component, public AsyncWebHandler {
+ public:
+  void setup() override { web_server_base::global_web_server_base->add_handler(this); }
+
+  bool canHandle(AsyncWebServerRequest *request) const override {
+    char url[AsyncWebServerRequest::URL_BUF_SIZE];
+    return request->method() == HTTP_PUT && request->url_to(url) == "/api/settings";
+  }
+
+  // HTTP server task; once per chunk, so do not assume one call per body
+  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override {
+    if (total <= MAX_BODY)
+      this->body_.append(reinterpret_cast<const char *>(data), len);
+  }
+
+  void handleRequest(AsyncWebServerRequest *request) override {  // HTTP server task
+    std::string body = std::move(this->body_);
+    this->body_.clear();
+    if (request->contentLength() > MAX_BODY) {
+      request->send(413);
+      return;
+    }
+    // Parse and apply on the main loop
+    this->defer([this, body = std::move(body)]() { this->apply_settings_(body); });
+    request->send(204);
+  }
+
+ protected:
+  static constexpr size_t MAX_BODY = 1024;
+  std::string body_;
+  void apply_settings_(const std::string &json);
+};
+```
+
+The example is for ESP32: on the other platforms the URL is read with `request->url()` instead of `url_to()`.
+
+**Methods.** On ESP32, GET, POST, PUT, DELETE and OPTIONS reach the handlers. Any other method, such as PATCH, is
+answered with 405 before any handler sees it. The other platforms use ESPAsyncWebServer, which passes every method on.
+Check `request->method()` in `canHandle()` as well as the URL, or the handler also receives methods it was not written
+for.
+
+**Bodies on ESP32.** POST, PUT and DELETE bodies are treated the same way, by their `Content-Type`:
+
+- `application/x-www-form-urlencoded`, or no `Content-Type`: read as arguments, then `handleRequest()` is called.
+  Such a body may be at most `CONFIG_HTTPD_MAX_REQ_HDR_LEN` bytes, otherwise the reply is 400.
+- Any other type, such as `application/json`: passed raw to `handleBody(request, data, len, index, total)` in chunks,
+  then `handleRequest()` is called. `index` is the offset of the chunk and `total` the length of the whole body.
+- `multipart/form-data`: passed to `handleUpload()` when web server OTA is enabled, otherwise raw to `handleBody()`.
+
+ESPAsyncWebServer passes a body without a `Content-Type` raw to `handleBody()`, so clients should always send one.
+
+POST and PUT need a `Content-Length`; without one the reply is 411. A DELETE without a body may leave it out. A
+chunked body (`Transfer-Encoding: chunked`) is refused with 411 and the connection is closed.
+
+**Threads.** Handlers run outside the main loop on every platform, on the HTTP server's task on ESP32. Hand work that
+touches entities or other components to the main loop, for example with `defer()`, as described in
+[Threading](/architecture/overview/#threading).
+
+**Login and origins.** `add_handler()` wraps the handler in the web server's checks: a cross-origin browser request
+from an origin that is not allowed gets 403, and when `web_server` has a login, a request without valid credentials
+gets 401. The checks run after `canHandle()` and before `handleBody()`, `handleUpload()` and `handleRequest()`, so a
+rejected request never reaches them. `add_handler_without_auth()` skips both checks; use it only for endpoints that are
+meant to be open, such as a captive portal.
+
+PUT and DELETE reach handlers on ESP32 in ESPHome 2027.1.0 and later (esphome/esphome#25018).

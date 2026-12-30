@@ -412,7 +412,7 @@ async def to_code(config: ConfigType) -> None:
 `nextion` uses it to build in its wait for a quiet line only when `command_spacing` is set on an ESP8266 software
 serial bus (esphome/esphome#21697).
 
-`uart.esp8266_uses_software_serial()` is available in ESPHome 2027.1.0 and later (esphome/esphome#<PR number>).
+`uart.esp8266_uses_software_serial()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25008).
 
 ## UARTs Without a Wire
 

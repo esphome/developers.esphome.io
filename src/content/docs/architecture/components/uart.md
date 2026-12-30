@@ -357,20 +357,13 @@ On the UARTs listed above these times describe the configured line, not when the
 
 ## ESP8266 Software Serial
 
-On ESP8266, `setup()` opens a UART on a hardware port only when its pins match one: GPIO1/GPIO3 or GPIO15/GPIO13 for
-UART0, GPIO2/GPIO8 for UART1, whose RX pin is normally left out. Any other pins use `SoftwareSerial`, which cannot
-receive while it sends. A device that must allow for that, for example by waiting for a quiet line before it sends, asks
-`uart.esp8266_uses_software_serial(bus)` in its final validation. `bus` is the UART's own config, from
-`fv.get_declaring_config()`. It returns `True` when the bus gets software serial:
+On ESP8266, a UART that cannot get a hardware port uses `SoftwareSerial`, which cannot receive while it sends. A device
+that must allow for that, for example by waiting for a quiet line before it sends, calls
+`uart.esp8266_uses_software_serial(bus)` in its final validation to learn whether the bus gets software serial.
 
-- for pins that match no hardware port, including pins mixed from two pairs, such as GPIO1/GPIO13;
-- for the UART0 pins that a logger with `hardware_uart: UART0` or `UART0_SWAP` does not use: with a logger on UART0,
-  GPIO15/GPIO13 get software serial, and with `UART0_SWAP`, GPIO1/GPIO3 do.
-
-A logger on UART1, or with `baud_rate: 0`, leaves both UART0 pairs to the bus. Only one bus can have UART0: a second bus
-on UART0 pins also gets software serial at boot, which this function does not check. It is a plain function, not a
-coroutine, and it reads the logger's config, so call it from final validation only, and on ESP8266 only. Final
-validation cannot add code, so keep the answer in `CORE.data` for `to_code`:
+`bus` is the UART's own config, from `fv.get_declaring_config()`. It is a plain function, not a coroutine, and it reads
+the logger's config, so call it from final validation only, and on ESP8266 only. Final validation cannot add code, so
+keep the answer in `CORE.data` for `to_code`:
 
 ```python
 from dataclasses import dataclass
@@ -409,8 +402,20 @@ async def to_code(config: ConfigType) -> None:
         cg.add_define("USE_MY_DISPLAY_QUIET_LINE_WAIT")
 ```
 
-`nextion` uses it to build in its wait for a quiet line only when `command_spacing` is set on an ESP8266 software
-serial bus (esphome/esphome#21697).
+It returns `True` when `setup()` opens the bus with software serial. `setup()` opens a hardware port only when the
+pins match one: GPIO1/GPIO3 or GPIO15/GPIO13 for UART0, GPIO2/GPIO8 for UART1, whose RX pin is normally left out. So
+it returns `True`:
+
+- for pins that match no hardware port, including pins mixed from two pairs, such as GPIO1/GPIO13;
+- for the UART0 pins that a logger with `hardware_uart: UART0` or `UART0_SWAP` does not use: with a logger on UART0,
+  GPIO15/GPIO13 get software serial, and with `UART0_SWAP`, GPIO1/GPIO3 do.
+
+A logger on UART1, or with `baud_rate: 0`, leaves both UART0 pairs to the bus. Only one bus can have UART0: a second
+bus on UART0 pins also gets software serial at boot, but the function does not check this and returns `False` for
+that bus.
+
+esphome/esphome#21697 uses it in `nextion` to build in the wait for a quiet line only when `command_spacing` is
+greater than zero on an ESP8266 software serial bus.
 
 `uart.esp8266_uses_software_serial()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25008).
 

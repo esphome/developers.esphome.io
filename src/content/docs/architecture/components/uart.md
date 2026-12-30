@@ -373,8 +373,9 @@ gap between them says nothing about where a frame ends:
 - `usb_cdc_acm` learns its baud rate only when the host opens the port.
 - `ble_nus` receives BLE packets.
 
-These UARTs mark their declared id with `uart.mark_unclocked` in `CONFIG_SCHEMA`. A new UART like them, a component
-that provides a `uart::UARTComponent` rather than a `UARTDevice`, does the same:
+These UARTs mark their declared id with `uart.mark_unclocked` in `CONFIG_SCHEMA`, except a `usb_uart` channel of a
+USB serial chip, which is covered after the example. A new UART like them, a component that provides a
+`uart::UARTComponent` rather than a `UARTDevice`, does the same:
 
 ```python
 import esphome.codegen as cg

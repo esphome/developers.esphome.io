@@ -285,8 +285,10 @@ original ESP32 unless it is a PSRAM buffer.
 
 In C++, `word_only_alloc<T>(count)` and `word_only_calloc(words)` (`esphome/core/word_access.h`) allocate the same
 memory directly: `count` zeroed `uint32_t` or pointer elements, from the 32-bit-only IRAM heap first on the original
-ESP32 and with plain `malloc()` elsewhere. They also return `nullptr` when the heap is full. Release the memory with
-`free()`.
+ESP32, from the IRAM left after the code first on the ESP8266 (see
+[Word-only memory on the ESP8266](#word-only-memory-on-the-esp8266)), and with plain `malloc()` elsewhere. They also
+return `nullptr` when the heap is full. The memory is never freed, on any platform: allocate it once, in `setup()`,
+and keep it for the whole run.
 
 ```cpp
 #include "esphome/core/word_access.h"
@@ -374,8 +376,8 @@ cg.word_only_reserve(132, count=2)
 On the C++ side, include `esphome/core/word_only_features.h` and test the define. The gated code copies its data
 with `word_copy(dst, src, words)`, which copies whole words in either direction between the word-only memory and
 ordinary RAM. The RAM side may hold any type but must be aligned to 4 bytes. `word_only_calloc()` and `word_copy()`
-take their size in 32-bit words, not bytes, `word_only_alloc<T>()` takes a number of elements, and `free()` releases
-the memory:
+take their size in 32-bit words, not bytes, and `word_only_alloc<T>()` takes a number of elements. The blocks are
+allocated once and reused, never freed:
 
 ```cpp
 #include "esphome/core/word_only_features.h"
@@ -389,13 +391,18 @@ struct alignas(4) Event {
 };
 
 #ifdef USE_MY_COMPONENT_WORD_ONLY_POOL
-  void *stored = word_only_calloc(Event::WORDS);
-  if (stored == nullptr)
-    return;  // both heaps are full
-  word_copy(stored, &event, Event::WORDS);
+  // In setup(): the 32 blocks, kept for the whole run
+  for (auto &block : this->blocks_) {
+    block = word_only_calloc(Event::WORDS);
+    if (block == nullptr) {
+      this->mark_failed();  // both heaps are full
+      return;
+    }
+  }
+  // Store an event in a free block
+  word_copy(this->blocks_[i], &event, Event::WORDS);
   // ... later, on the main loop
-  word_copy(&event, stored, Event::WORDS);
-  free(stored);
+  word_copy(&event, this->blocks_[i], Event::WORDS);
 #else
   // the ordinary path, with the data in DRAM
 #endif
@@ -460,6 +467,46 @@ The next method that will be called with your component is `loop()` (or `update(
 latest data from your component and publish them with the provided methods.
 
 Finally, your component must have a `dump_config` method that prints the complete user configuration.
+
+### Word-only memory on the ESP8266
+
+The ESP8266 has spare instruction RAM (IRAM) after the code, usually a few kilobytes. Its SDK gives no way
+to allocate it, and it allows only aligned 32-bit loads and stores: an 8-bit or 16-bit access crashes with
+`LoadStoreError`. `word_only_calloc(words)` (`esphome/core/word_access.h`) works the same way as
+[on the original ESP32](#word-only-buffers): it returns `words` zeroed 32-bit words from the spare IRAM, and from
+DRAM with `malloc()` when the request does not fit. It returns `nullptr` when DRAM is full too, when `words` is 0,
+or when the size in bytes does not fit a `size_t`. This works in native and PlatformIO builds.
+
+```cpp
+#include "esphome/core/word_access.h"
+
+void MyComponent::setup() {
+  this->buffer_ = static_cast<uint32_t *>(word_only_calloc(WORDS));
+  if (this->buffer_ == nullptr) {
+    this->mark_failed();
+    return;
+  }
+}
+```
+
+As on every platform, the memory is never freed: allocate it once, in `setup()`, and never call `free()` on it,
+even when it came from DRAM.
+
+The ESP8266 differs in these ways:
+
+- Each request takes the next free part of the spare IRAM, and that part cannot be given back.
+- The spare IRAM starts at the end of the code and ends where the IRAM ends, before the flash cache, which a build
+  check keeps clear.
+- When the Arduino core's own IRAM heap is enabled (`MMU_IRAM_HEAP`), that heap already uses this memory, and
+  `word_only_calloc()` takes its zeroed block from `malloc()` instead.
+- `word_only_iram_free()` returns how many bytes of spare IRAM are still free, for example to log in `dump_config()`.
+  It is always 0 on other platforms and with `MMU_IRAM_HEAP`, where it does not mean that the IRAM is full.
+
+Code must access the buffer only as whole 32-bit words, on every path, because the same code runs whether the buffer
+is in IRAM or DRAM. Use `word_load()`, `word_store()` and `word_copy()`, and follow the rules in
+[Word-only buffers](#word-only-buffers).
+
+This is available in ESPHome 2027.1.0 and later (esphome/esphome#24553).
 
 ### Threading
 

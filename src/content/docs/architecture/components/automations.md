@@ -306,15 +306,19 @@ await automation.build_grouped_callback_automations(
 - `args` passes a copy of the watched value to the automation (`x` in its actions), so `watched` must be a plain read
   with no side effects; a filter or `args` needs `watched`. `when` adds a filter that keeps nothing and may name
   `{parent}`. It is tested after the filter.
-- `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. Every
-  list used, the builder's included, must take a `void()` callback, as the generated function takes no arguments. Entries
-  are built in entry order, so a lambda can name the `automation_id` of an earlier entry's automation, and each list is
-  registered once.
+- `callback_method` registers an entry on another callback list than the builder's, as on_turn_off does above. That
+  list must take a `void()` callback. Entries are built in entry order, so a lambda can name the `automation_id` of an
+  earlier entry's automation, and each list is registered once.
+- `params` gives the parameters of the builder's own callback when it passes arguments, such as media_player's
+  `add_on_state_callback`, which passes the new state: `params=[(MediaPlayerState, "state")]`. The generated function
+  takes them; the automations are called without them. Read the value from the parent in `watched`, as an argument is
+  stale once an action publishes again from inside the callback.
 - Automations run in entry order from one function per list, named like `esphome__<id>__remote_values_callback`. A list
-  with a single automation that has no filter registers it directly, with or without a `when`.
+  without `params` that has a single automation with no filter registers it directly, with or without a `when`.
 
 It is available in ESPHome 2027.1.0 and later
-([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)).
+([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)), as is `params`
+([esphome/esphome#24701](https://github.com/esphome/esphome/pull/24701)).
 
 ### Trigger class method
 

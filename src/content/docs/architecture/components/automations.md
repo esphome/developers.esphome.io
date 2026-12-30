@@ -321,8 +321,9 @@ await automation.build_grouped_callback_automations(
   without `params` that has a single automation with no filter registers it directly, with or without a `when`.
 - Edge copies are stored before any automation runs, and each edge automation runs only while its value is still the
   one this call read. An action that publishes again from inside the callback runs the generated function inside this
-  one, which runs every edge it sees; the outer call then skips the edges whose value has moved, so none is lost and
-  none runs twice. If the value moved away and came back, the outer call still runs its edge: it entered twice.
+  one, which runs every edge it sees; the outer call then skips the edges whose value has moved, so none runs twice.
+  This also skips the later automations on the edge the outer call read, since that value is gone. If the value moved
+  away and came back, the outer call still runs its edge: it entered twice.
 
 These are available in ESPHome 2027.1.0 and later: the builder
 ([esphome/esphome#23285](https://github.com/esphome/esphome/pull/23285)), `params`

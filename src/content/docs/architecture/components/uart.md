@@ -149,8 +149,15 @@ is not rounded; it is `None` when the UART has no baud rate.
 (`CORE.config` in `to_code`) and the `ID` itself. It returns an empty list when no bridge uses the UART, and
 ignores bridges of other platforms.
 
-`wire_time_ms()` reads every UART from `CORE.config`, so call it from `to_code`. Both are plain functions, not
-coroutines:
+`uart.line_time_ms(uart_id, byte_count)` is `wire_time_ms()` for a UART whose bytes really cross a serial line at its
+baud rate. It returns `None` for a UART marked with `uart.mark_unclocked` that has no such line, such as `tcp_uart`,
+`virtual_uart` or `ble_nus`, whose baud rate is only nominal. A `usb_uart` channel of a USB serial chip (CP210x, CH34x,
+FTDI and the like) still sends on a serial line behind the adapter, so it is timed; an `ESP_JTAG` channel is not (see
+[UARTs Without Line Timing](#uarts-without-line-timing)). Use it for the peers of a bridge, where any kind of UART
+can sit on the other side, as the example below does.
+
+`wire_time_ms()` and `line_time_ms()` read every UART from `CORE.config`, so call them from `to_code`. All three are
+plain functions, not coroutines:
 
 ```python
 import math
@@ -179,13 +186,6 @@ Modbus TCP request that a bridge forwards to a slow RS-485 line is not timed out
 same times in C++ at run time, see [Character Times](#character-times).
 
 `wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).
-
-`uart.line_time_ms(uart_id, byte_count)` is `wire_time_ms()` for a UART whose bytes really cross a serial line at its
-baud rate. It returns `None` for a UART marked with `uart.mark_unclocked` that has no such line, such as `tcp_uart`,
-`virtual_uart` or `ble_nus`, whose baud rate is only nominal. A `usb_uart` channel of a USB serial chip (CP210x, CH34x,
-FTDI and the like) still sends on a serial line behind the adapter, so it is timed; an `ESP_JTAG` channel is not (see
-[UARTs Without Line Timing](#uarts-without-line-timing)). The example above uses it for the peers of a bridge, where
-any kind of UART can sit on the other side.
 
 `line_time_ms()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25019).
 

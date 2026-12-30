@@ -395,11 +395,12 @@ CONFIG_SCHEMA = cv.Schema(
 
 One that still sends the bytes on a serial line at its baud rate, as a `usb_uart` channel of a USB serial chip does,
 uses `uart.mark_serial_adapter` in place of `uart.mark_unclocked`. It is still unclocked, but `line_time_ms()` times it.
+`mark_serial_adapter()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25019).
 
 A UART device that ends a frame after a quiet gap calls `uart.is_unclocked(config[CONF_UART_ID])` from `to_code`
 (`CONF_UART_ID` is in `esphome.const`) and waits longer on such a UART, or does not rely on the gap. The marks are made
 while the schemas run, so every `to_code` sees them, whatever the order of the YAML. `is_unclocked()` compares ids by
-name, so a generated id is found too. Both are plain functions, not coroutines.
+name, so a generated id is found too. All three are plain functions, not coroutines.
 
 ## Character Times
 

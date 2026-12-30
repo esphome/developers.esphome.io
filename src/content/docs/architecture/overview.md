@@ -489,11 +489,12 @@ void MyComponent::setup() {
 }
 ```
 
+As on every platform, the memory is never freed: allocate it once, in `setup()`, and never call `free()` on it,
+even when it came from DRAM.
+
 The ESP8266 differs in these ways:
 
-- **Blocks are never freed.** Each request simply takes the next free part of the spare IRAM, and that part cannot be
-  given back. Never call `free()` on the result, even when it came from DRAM. Use it only for buffers that live for
-  the whole run, and allocate them once, in `setup()`.
+- Each request takes the next free part of the spare IRAM, and that part cannot be given back.
 - The spare IRAM starts at the end of the code and ends where the IRAM ends, before the flash cache, which a build
   check keeps clear.
 - When the Arduino core's own IRAM heap is enabled (`MMU_IRAM_HEAP`), that heap already uses this memory, and
@@ -502,15 +503,8 @@ The ESP8266 differs in these ways:
   It is always 0 on other platforms and with `MMU_IRAM_HEAP`, where it does not mean that the IRAM is full.
 
 Code must access the buffer only as whole 32-bit words, on every path, because the same code runs whether the buffer
-is in IRAM or DRAM. Use `word_load(ptr)` and `word_store(ptr, value)` from the same header; each is a single 32-bit
-`l32i` or `s32i` that the compiler can never split into smaller accesses. Never use `memcpy()`, `memset()`, string
-functions or a byte pointer on the buffer, never hand it to DMA, and never pass it to SDK or library code that may read
-it byte by byte.
-
-```cpp
-word_store(&this->buffer_[i], value);
-uint32_t value = word_load(&this->buffer_[i]);
-```
+is in IRAM or DRAM. Use `word_load()`, `word_store()` and `word_copy()`, and follow the rules in
+[Word-only buffers](#word-only-buffers).
 
 This is available in ESPHome 2027.1.0 and later (esphome/esphome#24553).
 

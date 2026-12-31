@@ -149,7 +149,11 @@ is not rounded; it is `None` when the UART has no baud rate.
 (`CORE.config` in `to_code`) and the `ID` itself. It returns an empty list when no bridge uses the UART, and
 ignores bridges of other platforms.
 
-`wire_time_ms()` reads every UART from `CORE.config`, so call it from `to_code`. Both are plain functions, not
+`CHUNKED_FRAME_GAP_MS` (50) from the same module is how long a bridge waits after the last chunk from a UART that
+hands over bytes in chunks, such as a TCP or USB UART, before it sends them on. Add it to a wait that starts when such a
+UART receives bytes the bridge forwards.
+
+`wire_time_ms()` reads every UART from `CORE.config`, so call it from `to_code`. Both functions are plain functions, not
 coroutines:
 
 ```python
@@ -179,6 +183,7 @@ Modbus TCP request that a bridge forwards to a slow RS-485 line is not timed out
 same times in C++ at run time, see [Character Times](#character-times).
 
 `wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).
+`CHUNKED_FRAME_GAP_MS` is available in ESPHome 2027.1.0 and later (esphome/esphome#25107).
 
 ## C++
 
@@ -662,13 +667,17 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 `uart.claim_exclusive(config, owner, conf_key="uart_id", scan_keys=None)` is a plain function, not a coroutine. It
 claims the UART that `config[conf_key]` names and rejects a second claim of that UART by the same owner, even under
-another key, any other component that names it by one of `scan_keys` (`uart_id` and `conf_key` if not given), and a
-`dummy_receiver` in the UART's `debug`. `owner` is the component's top-level config key: the check skips that domain
+another key, a UART that another owner already claimed, whatever key that owner names it by, any other component that
+names it by one of `scan_keys` (`uart_id` and `conf_key` if not given), and a `dummy_receiver` in the UART's `debug`.
+Because the other owner's claim is checked, a component does not need to list the keys other owners use, such as a
+bridge's `peer_id`; rejecting a UART that another owner claimed is in ESPHome 2027.1.0 and later
+(esphome/esphome#25107). `owner` is the component's top-level config key: the check skips that domain
 and keeps the claims per owner in `fv.full_config.get().data["uart_exclusive"]`.
 `scan_keys` leaves out keys under which other components name the same UART on purpose, for example the sensor
 platforms of the claiming component; an empty tuple skips the check of other components. `scan_keys` is available in
 ESPHome 2027.1.0 and later (esphome/esphome#23985).
-Grouped CI builds share one bus between components, so in testing mode other components are not checked. `uart_tcp`
+Grouped CI builds share one bus between components, so in testing mode other components and other owners are not
+checked. `uart_tcp`
 uses it, and the `cdc_acm_uart` bridge platform claims both its `uart_id` and its `usb_cdc_acm_id` with the owner
 `bridge`, so a second bridge on the same UART or the same CDC-ACM interface is rejected.
 

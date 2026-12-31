@@ -50,4 +50,4 @@ if (this->parent_->available_for_write() < FRAME_SIZE) {
 }
 ```
 
-`TX_STALL_TIMEOUT_MS` is public in ESPHome 2027.1.0 and later (esphome/esphome#25105).
+`TX_STALL_TIMEOUT_MS` is public in ESPHome 2027.1.0 and later (esphome/esphome#25158).

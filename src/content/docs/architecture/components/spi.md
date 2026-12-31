@@ -66,6 +66,11 @@ Arguments after `config` go to the constructor. A device that only writes to the
 `spi.register_spi_device(var, config, write_only=True)` itself, after creating and registering the component.
 [I2C](/architecture/components/i2c#python) and [UART](/architecture/components/uart#python) have the same helper.
 
+For a device that answers on the MOSI line, pass `three_wire=True` to both `spi.register_spi_device()` and
+`spi.final_validate_device_schema()`. `read_registers()`, `read_register()`, `read_array()` and `read_byte()` then read
+from the MOSI pin, while the `transfer` functions do not work, as the device cannot send and receive at once. The bus
+needs `interface: software`.
+
 ## C++
 
 The C++ class for this example component is quite simple.

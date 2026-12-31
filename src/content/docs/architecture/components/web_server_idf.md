@@ -105,7 +105,8 @@ See the [Socket Consumption API](/architecture/components/socket_consumption_api
 
 A component serves requests on the shared web server by adding an `AsyncWebHandler` to `web_server_base`.
 `canHandle()` decides whether the handler takes a request, `handleBody()` receives a raw body, and `handleRequest()`
-answers. The first handler whose `canHandle()` returns true gets the request; without one the reply is 404.
+answers. The first handler whose `canHandle()` returns true gets the request; without one the reply is 404, except
+that `web_server` redirects a GET to its page while its captive portal access point is up.
 
 ```cpp
 class MyApi : public Component, public AsyncWebHandler {
@@ -128,7 +129,8 @@ class MyApi : public Component, public AsyncWebHandler {
   void handleRequest(AsyncWebServerRequest *request) override {  // HTTP server task
     std::string body = std::move(this->body_);
     this->body_.clear();
-    if (request->contentLength() > MAX_BODY) {
+    // Empty, too long, or left over from a request that ended early: handleBody() did not collect this body
+    if (body.empty() || body.size() != request->contentLength()) {
       request->send(400);
       return;
     }

@@ -47,7 +47,7 @@ switch (modbus_tcp_uart::take_mbap(buf, len, &frame, &used)) {
 length, 7 + `pdu_len`. It checks nothing: the caller makes sure that the PDU has 1 to 253 bytes and that `dst` holds
 the whole frame.
 
-To send an MBAP frame on as RTU, write `frame.unit`, then the PDU, then its CRC: `crc16()` from
+To turn an MBAP frame into an RTU frame, write `frame.unit`, then the PDU, then its CRC: `crc16()` from
 `esphome/core/helpers.h` over the unit and the PDU, low byte first.
 
 ## RTU Frames
@@ -82,7 +82,7 @@ switch (modbus_tcp_uart::take_rtu(buf, len, false, &frame_len)) {
 }
 ```
 
-To send an RTU frame on as MBAP, leave out the address byte and the two CRC bytes:
+To turn an RTU frame into an MBAP frame, leave out the address byte and the two CRC bytes:
 `write_mbap(dst, txn, buf[0], buf + 1, frame_len - 3)`.
 
 The helpers are available in ESPHome 2027.1.0 and later (esphome/esphome#20061).

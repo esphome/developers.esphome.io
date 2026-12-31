@@ -183,7 +183,7 @@ Modbus TCP request that a bridge forwards to a slow RS-485 line is not timed out
 same times in C++ at run time, see [Character Times](#character-times).
 
 `wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).
-`CHUNKED_FRAME_GAP_MS` is available in ESPHome 2027.1.0 and later (esphome/esphome#25107).
+`CHUNKED_FRAME_GAP_MS` is available in ESPHome 2027.1.0 and later (esphome/esphome#25160).
 
 ## C++
 
@@ -671,7 +671,7 @@ another key, a UART that another owner already claimed, whatever key that owner 
 names it by one of `scan_keys` (`uart_id` and `conf_key` if not given), and a `dummy_receiver` in the UART's `debug`.
 Because the other owner's claim is checked, a component does not need to list the keys other owners use, such as a
 bridge's `peer_id`; rejecting a UART that another owner claimed is in ESPHome 2027.1.0 and later
-(esphome/esphome#25107). `owner` is the component's top-level config key: the check skips that domain
+(esphome/esphome#25160). `owner` is the component's top-level config key: the check skips that domain
 and keeps the claims per owner in `fv.full_config.get().data["uart_exclusive"]`.
 `scan_keys` leaves out keys under which other components name the same UART on purpose, for example the sensor
 platforms of the claiming component; an empty tuple skips the check of other components, not the claims of other

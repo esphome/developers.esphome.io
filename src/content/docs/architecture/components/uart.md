@@ -155,6 +155,8 @@ baud rate. It returns `None` for a UART marked with `uart.mark_unclocked` that h
 FTDI and the like) still sends on a serial line behind the adapter, so it is timed; an `ESP_JTAG` channel is not (see
 [UARTs Without Line Timing](#uarts-without-line-timing)). Use it for the peers of a bridge, where any kind of UART
 can sit on the other side, as the example below does.
+A UART that is not marked itself but was given to `uart.inherit_settings()` is judged by the nearest marked UART it
+inherits from, so a UART that forwards a `tcp_uart` also gets `None`.
 
 `wire_time_ms()` and `line_time_ms()` read every UART from `CORE.config`, so call them from `to_code`. All three are
 plain functions, not coroutines:

@@ -33,3 +33,21 @@ if (used != 0) {
 ```
 
 `unread()`, `consume()` and `close_turn()` are available in ESPHome 2027.1.0 and later (esphome/esphome#23986).
+
+## Stalled sends
+
+With several connections (`max_connections` above 1), `tcp_uart` closes a connection whose send takes no byte for
+`tcp_uart::TX_STALL_TIMEOUT_MS` (5000 ms, in `esphome/components/tcp_uart/tcp_uart.h`) while another client waits for
+the turn. A component on top of `tcp_uart` that waits for room before it writes can wait as long, instead of keeping its
+own copy of the value:
+
+```cpp
+if (this->parent_->available_for_write() < FRAME_SIZE) {
+  if (now - this->wait_start_ms_ < tcp_uart::TX_STALL_TIMEOUT_MS) {
+    return;  // try again on the next loop
+  }
+  // give up on this frame
+}
+```
+
+`TX_STALL_TIMEOUT_MS` is public in ESPHome 2027.1.0 and later (esphome/esphome#25105).

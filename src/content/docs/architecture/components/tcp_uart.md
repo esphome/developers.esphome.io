@@ -39,7 +39,7 @@ if (used != 0) {
 With several connections (`max_connections` above 1), `tcp_uart` closes a connection whose send takes no byte for
 `tcp_uart::TX_STALL_TIMEOUT_MS` (5000 ms, in `esphome/components/tcp_uart/tcp_uart.h`) while another client waits for
 the turn. A component on top of `tcp_uart` that waits for room before it writes can wait as long, instead of keeping its
-own copy of the value:
+own copy of the value. Here `wait_start_ms_` is the `millis()` value from when the frame became ready to send:
 
 ```cpp
 if (this->parent_->available_for_write() < FRAME_SIZE) {

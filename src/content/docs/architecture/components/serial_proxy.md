@@ -35,8 +35,8 @@ tapped, so your component does not add the define.
 
 ### C++
 
-Derive from `serial_proxy::SerialProxyTap` and attach with `set_tap(this)` in `setup()`. The callbacks and the rules
-for writing are described in `serial_proxy.h`.
+Derive from `serial_proxy::SerialProxyTap` and from `Component`, and attach with `set_tap(this)` in `setup()`. The
+callbacks and the rules for writing are described in `serial_proxy.h`.
 
 `claim_tap()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25062).
 

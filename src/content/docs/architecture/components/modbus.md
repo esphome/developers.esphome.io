@@ -18,7 +18,8 @@ takes the full config; `hub_roles()` and `server_addresses()` also take the UART
   strings.
 - `longest_frame_time_ms(full, uart_id)` returns how long the longest frame of a hub on that UART takes on its line,
   in whole milliseconds rounded up, or 0 if no hub uses the UART or the UART has no baud rate. A hub sends its next
-  frame only after that time, so a component that carries the hub's frames can wait that long for the next one.
+  frame only after that time, so a component that carries the hub's frames can wait that long for the next one. The
+  gap between frames and `turnaround_time` are not included.
   `uart_id` is the UART's `ID` here. It reads the line settings with `uart.wire_time_ms()`, so call it from `to_code`.
 
 `full` is the whole configuration: `fv.full_config.get()` in final validation, `CORE.config` in `to_code`.

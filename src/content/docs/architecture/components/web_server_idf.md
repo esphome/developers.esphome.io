@@ -5,6 +5,8 @@ title: "Handling requests and streaming responses with web_server_idf"
 A component can answer requests on the shared web server with a handler, see [Request handlers](#request-handlers),
 and on ESP32 it can keep a response open as a stream.
 
+## Streaming responses
+
 `web_server_idf::AsyncStreamResponse` keeps one HTTP response open for as long as the client stays connected and
 lets a component write to it from the main loop without blocking. The web server's event stream (`/events`) is
 built on it. It exists only on ESP32 (ESP-IDF), in `esphome/components/web_server_idf/web_server_idf.h`, and only on a
@@ -14,7 +16,7 @@ plain HTTP server: writes go straight to the socket, which would bypass TLS, so 
 Use it for a response that has no end, such as a live audio or sensor stream. A normal request that sends a
 reply and finishes does not need it.
 
-## Lifecycle
+### Lifecycle
 
 1. **Start, in the request handler (HTTP server task).** Allocate the response and call `begin()` once with the
    status, the content type and any extra headers. `begin()` sends the response head and makes the object the
@@ -77,13 +79,13 @@ void MyStream::loop() {  // main loop
 }
 ```
 
-## Raw and chunked bodies
+### Raw and chunked bodies
 
 Without a `Transfer-Encoding` header the body is raw bytes and the stream ends when the connection closes, which
 suits an endless stream (send `Connection: close`). For a chunked response, pass
 `{"Transfer-Encoding", "chunked"}` as the first header and frame each chunk yourself, as the event stream does.
 
-## Sockets
+### Sockets
 
 A component that keeps streaming clients open registers them during config validation with
 `web_server_base.add_httpd_clients(count, consumer)`. It counts them as TCP sockets for the network stack and raises
@@ -103,7 +105,9 @@ See the [Socket Consumption API](/architecture/components/socket_consumption_api
 
 ## Request handlers
 
-A component serves requests on the shared web server by adding an `AsyncWebHandler` to `web_server_base`.
+A component serves requests on the shared web server by adding an `AsyncWebHandler` to `web_server_base`. The
+component lists `web_server_base` in `AUTO_LOAD`; its `setup()` calls `init()`, which starts the server on its first
+call, and then `add_handler()`.
 `canHandle()` decides whether the handler takes a request, `handleBody()` receives a raw body, and `handleRequest()`
 answers. The first handler whose `canHandle()` returns true gets the request; without one the reply is 404, except
 that `web_server` redirects a GET to its page while its captive portal access point is up.
@@ -111,7 +115,10 @@ that `web_server` redirects a GET to its page while its captive portal access po
 ```cpp
 class MyApi : public Component, public AsyncWebHandler {
  public:
-  void setup() override { web_server_base::global_web_server_base->add_handler(this); }
+  void setup() override {
+    web_server_base::global_web_server_base->init();
+    web_server_base::global_web_server_base->add_handler(this);
+  }
 
   bool canHandle(AsyncWebServerRequest *request) const override {
     char url[AsyncWebServerRequest::URL_BUF_SIZE];
@@ -151,12 +158,16 @@ The example is for ESP32: on the other platforms the URL is read with `request->
 On ESP32, `send()` and `beginResponse()` support only the status codes 200, 204, 400, 401, 403, 404, 409, 422 and
 503, and send any other code as 500.
 
-**Methods.** On ESP32, GET, POST, PUT, DELETE and OPTIONS reach the handlers. Any other method, such as PATCH, is
+### Methods
+
+On ESP32, GET, POST, PUT, DELETE and OPTIONS reach the handlers. Any other method, such as PATCH, is
 answered with 405 before any handler sees it. The other platforms use ESPAsyncWebServer, which passes every method on.
 Check `request->method()` in `canHandle()` as well as the URL, or the handler also receives methods it was not written
 for.
 
-**Bodies on ESP32.** POST, PUT and DELETE bodies are treated the same way, by their `Content-Type`:
+### Bodies on ESP32
+
+POST, PUT and DELETE bodies are treated the same way, by their `Content-Type`:
 
 - `application/x-www-form-urlencoded`, or no `Content-Type`: read as arguments, then `handleRequest()` is called.
   Such a body may be at most `CONFIG_HTTPD_MAX_REQ_HDR_LEN` bytes, otherwise the reply is 400.
@@ -169,11 +180,15 @@ ESPAsyncWebServer passes a body without a `Content-Type` raw to `handleBody()`, 
 POST and PUT need a `Content-Length`; without one the reply is 411. A DELETE without a body may leave it out. A
 chunked body (`Transfer-Encoding: chunked`) is refused with 411 and the connection is closed.
 
-**Threads.** Handlers run outside the main loop on every platform, on the HTTP server's task on ESP32. Hand work that
+### Threads
+
+Handlers run outside the main loop on every platform, on the HTTP server's task on ESP32. Hand work that
 touches entities or other components to the main loop, for example with `defer()`, as described in
 [Threading](/architecture/overview/#threading).
 
-**Login and origins.** `add_handler()` wraps the handler in the web server's checks: a cross-origin browser request
+### Login and origins
+
+`add_handler()` wraps the handler in the web server's checks: a cross-origin browser request
 from an origin that is not allowed gets 403, and when `web_server` has a login, a request without valid credentials
 gets 401. The checks run after `canHandle()` and before `handleBody()`, `handleUpload()` and `handleRequest()`, so a
 rejected request never reaches them. `add_handler_without_auth()` skips both checks; use it only for endpoints that are

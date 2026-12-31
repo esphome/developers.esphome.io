@@ -674,8 +674,8 @@ bridge's `peer_id`; rejecting a UART that another owner claimed is in ESPHome 20
 (esphome/esphome#25107). `owner` is the component's top-level config key: the check skips that domain
 and keeps the claims per owner in `fv.full_config.get().data["uart_exclusive"]`.
 `scan_keys` leaves out keys under which other components name the same UART on purpose, for example the sensor
-platforms of the claiming component; an empty tuple skips the check of other components. `scan_keys` is available in
-ESPHome 2027.1.0 and later (esphome/esphome#23985).
+platforms of the claiming component; an empty tuple skips the check of other components, not the claims of other
+owners. `scan_keys` is available in ESPHome 2027.1.0 and later (esphome/esphome#23985).
 Grouped CI builds share one bus between components, so in testing mode other components and other owners are not
 checked. `uart_tcp`
 uses it, and the `cdc_acm_uart` bridge platform claims both its `uart_id` and its `usb_cdc_acm_id` with the owner

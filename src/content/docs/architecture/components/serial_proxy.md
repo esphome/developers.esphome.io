@@ -7,9 +7,10 @@ port. The component is experimental; the interface below may change.
 
 ## Tapping the port
 
-A tap (`SerialProxyTap`) is a component that is shown the traffic of a proxy's port and may write to the device
-itself, for example to acknowledge frames sooner than a client could over the network. A proxy has one tap:
-`set_tap()` keeps only the tap set last.
+A tap (`SerialProxyTap`) is a component that sees the bytes going through a proxy's port in both directions. It
+cannot change or block them, but it can send bytes of its own to the device with `write_from_tap()`, for example to
+acknowledge frames sooner than a client could over the network. A proxy has one tap: `set_tap()` keeps only the tap set
+last.
 
 ### Python
 

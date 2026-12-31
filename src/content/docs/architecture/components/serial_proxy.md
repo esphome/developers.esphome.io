@@ -20,6 +20,9 @@ from esphome.components import serial_proxy
 from esphome.const import CONF_ID
 from esphome.types import ConfigType
 
+DOMAIN = "my_tap"
+CONF_SERIAL_PROXY_ID = "serial_proxy_id"  # cv.use_id(serial_proxy.SerialProxy) in CONFIG_SCHEMA
+
 def _final_validate(config: ConfigType) -> None:
     serial_proxy.claim_tap(config[CONF_SERIAL_PROXY_ID], f"{DOMAIN} {config[CONF_ID]}")
 

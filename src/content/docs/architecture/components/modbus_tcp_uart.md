@@ -29,15 +29,15 @@ The functions are in `esphome::modbus_tcp_uart`. `take_mbap` and `take_rtu` both
 ```cpp
 #include "esphome/components/modbus_tcp_uart/mbap.h"
 
-modbus_tcp_uart::Mbap frame;
+esphome::modbus_tcp_uart::Mbap frame;
 size_t used = 0;
-switch (modbus_tcp_uart::take_mbap(buf, len, &frame, &used)) {
-  case modbus_tcp_uart::Take::TAKE_NEED_MORE:
+switch (esphome::modbus_tcp_uart::take_mbap(buf, len, &frame, &used)) {
+  case esphome::modbus_tcp_uart::Take::TAKE_NEED_MORE:
     break;
-  case modbus_tcp_uart::Take::TAKE_BAD:
+  case esphome::modbus_tcp_uart::Take::TAKE_BAD:
     // Skip used bytes once they have arrived; with 0, close the connection.
     break;
-  case modbus_tcp_uart::Take::TAKE_FRAME:
+  case esphome::modbus_tcp_uart::Take::TAKE_FRAME:
     // frame.pdu points into buf. Copy frame.pdu_len bytes before buf moves; echo frame.txn in the reply.
     break;
 }
@@ -69,14 +69,14 @@ write:
 #include "esphome/components/modbus_tcp_uart/mbap.h"
 
 uint16_t frame_len = 0;
-switch (modbus_tcp_uart::take_rtu(buf, len, false, &frame_len)) {
-  case modbus_tcp_uart::Take::TAKE_NEED_MORE:
+switch (esphome::modbus_tcp_uart::take_rtu(buf, len, false, &frame_len)) {
+  case esphome::modbus_tcp_uart::Take::TAKE_NEED_MORE:
     // Keep the bytes and wait for the next write.
     break;
-  case modbus_tcp_uart::Take::TAKE_BAD:
+  case esphome::modbus_tcp_uart::Take::TAKE_BAD:
     // Not a Modbus frame. modbus_tcp_uart drops the part it held, or the write.
     break;
-  case modbus_tcp_uart::Take::TAKE_FRAME:
+  case esphome::modbus_tcp_uart::Take::TAKE_FRAME:
     // The first frame_len bytes are one whole frame. More may follow in buf.
     break;
 }

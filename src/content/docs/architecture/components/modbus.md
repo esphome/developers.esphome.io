@@ -43,4 +43,4 @@ async def to_code(config: ConfigType) -> None:
 `modbus_base`, for sizing waits and buffers in Python.
 
 These functions are available in ESPHome 2027.1.0 and later (esphome/esphome#23984). `longest_frame_time_ms()` and
-`MAX_FRAME_SIZE` are available in ESPHome 2027.1.0 and later (esphome/esphome#25106).
+`MAX_FRAME_SIZE` are available in ESPHome 2027.1.0 and later (esphome/esphome#25159).

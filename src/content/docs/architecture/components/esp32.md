@@ -57,7 +57,7 @@ UART interrupt handler runs from flash by default, so the receive FIFO of the UA
 milliseconds at usual baud rates, and the component reading the UART gets a line with bytes missing.
 
 A component that reads a UART while it writes the flash, for example while it stages a download in an OTA
-partition, asks the `esp32` platform to keep the handler running:
+partition, may ask the `esp32` platform to keep the handler running:
 
 ```python
 from esphome.components import esp32

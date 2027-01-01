@@ -167,6 +167,9 @@ answered with 405 before any handler sees it. The other platforms use ESPAsyncWe
 Check `request->method()` in `canHandle()` as well as the URL, or the handler also receives methods it was not written
 for.
 
+A handler that should answer a wrong method with 405 and an `Allow` header matches only the URL in `canHandle()` and
+sends the 405 itself in `handleRequest()`. Returning false from `canHandle()` for the method gives the client a 404.
+
 ### Bodies on ESP32
 
 POST, PUT and DELETE bodies are treated the same way, by their `Content-Type`:

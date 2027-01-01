@@ -106,8 +106,8 @@ See the [Socket Consumption API](/architecture/components/socket_consumption_api
 ## Request handlers
 
 A component serves requests on the shared web server by adding an `AsyncWebHandler` to `web_server_base`. The
-component lists `web_server_base` in `AUTO_LOAD`; its `setup()` calls `init()`, which starts the server on its first
-call, and then `add_handler()`.
+component lists `web_server_base` in `AUTO_LOAD` and takes the server through its constructor, like `captive_portal`
+and `prometheus`; its `setup()` calls `init()`, which starts the server on its first call, and then `add_handler()`.
 `canHandle()` decides whether the handler takes a request, `handleBody()` receives a raw body, and `handleRequest()`
 answers. The first handler whose `canHandle()` returns true gets the request; without one the reply is 404, except
 that `web_server` redirects a GET to its page while its captive portal access point is up.
@@ -115,16 +115,16 @@ that `web_server` redirects a GET to its page while its captive portal access po
 ```cpp
 class MyApi : public Component, public AsyncWebHandler {
  public:
+  explicit MyApi(web_server_base::WebServerBase *base) : base_(base) {}
   void setup() override {
-    web_server_base::global_web_server_base->init();
-    web_server_base::global_web_server_base->add_handler(this);
+    this->base_->init();
+    this->base_->add_handler(this);
   }
   // After the network interfaces, like the other users of the web server
   float get_setup_priority() const override { return setup_priority::WIFI - 1.0f; }
 
   bool canHandle(AsyncWebServerRequest *request) const override {
-    char url[AsyncWebServerRequest::URL_BUF_SIZE];
-    return request->method() == HTTP_PUT && request->url_to(url) == "/api/settings";
+    return request->method() == HTTP_PUT && request->encoded_url() == "/api/settings";
   }
 
   // HTTP server task; once per chunk, so do not assume one call per body
@@ -150,12 +150,35 @@ class MyApi : public Component, public AsyncWebHandler {
 
  protected:
   static constexpr size_t MAX_BODY = 1024;
+  web_server_base::WebServerBase *base_;
   std::string body_;
   void apply_settings_(const std::string &json);
 };
 ```
 
-The example is for ESP32: on the other platforms the URL is read with `request->url()` instead of `url_to()`.
+The code generation passes the server, as `prometheus` does:
+
+```python
+from esphome.components import web_server_base
+from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(): cv.declare_id(MyApi),
+        cv.GenerateID(CONF_WEB_SERVER_BASE_ID): cv.use_id(web_server_base.WebServerBase),
+    }
+).extend(cv.COMPONENT_SCHEMA)
+
+
+async def to_code(config: ConfigType) -> None:
+    base = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
+    await cg.new_component(config, base)
+```
+
+The example is for ESP32: on the other platforms the URL is read with `request->url()` instead of `encoded_url()`.
+`encoded_url()` points into the request and keeps escapes such as `%20`, so compare it with the encoded path.
+`url_to()` decodes the URL into a buffer of `AsyncWebServerRequest::URL_BUF_SIZE` bytes, which is large for the HTTP
+server task's small stack; use it only when the decoded text is needed.
 
 On ESP32, `send()` and `beginResponse()` support only the status codes 200, 204, 400, 401, 403, 404, 405, 409, 422
 and 503, and send any other code as 500.

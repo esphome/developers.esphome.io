@@ -991,6 +991,9 @@ In general, we try to avoid use of external libraries.
   - Many constants used in components are already defined in `esphome/const.py`; no new constants
       should be added there unless used in core code.
   - Create a separate PR if/when you wish to move a constant into `esphome/components/const/__init__.py`.
+  - The option names of a model's image input, `CONF_FRAME_HEIGHT`, `CONF_FRAME_WIDTH`, `CONF_INPUT_ORDER`,
+      `CONF_MEAN` and `CONF_STD`, are in `esphome/components/const/__init__.py`. Import them from
+      `esphome.components.const`. They are available in ESPHome 2027.1.0 and later (esphome/esphome#24799).
 - Every component's `__init__.py` **must** define `DOMAIN = "<name>"`, where `<name>` is the component's folder name,
   or CI checks will fail. Use `DOMAIN` (or `from esphome.components.<name> import DOMAIN as <NAME>_DOMAIN` from another
   component) instead of repeating the component name as a string, for example `CORE.data[DOMAIN]`.

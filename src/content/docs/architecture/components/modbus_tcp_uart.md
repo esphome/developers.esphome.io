@@ -58,9 +58,10 @@ To turn an MBAP frame into an RTU frame, write `frame.unit`, then the PDU, then 
 Where the function code gives the length, the frame ends there. It returns `TAKE_NEED_MORE` while bytes are missing
 and `TAKE_BAD` when the CRC fails. For any other function code the frame ends at the last CRC match in `buf` from
 4 bytes on, so a 0x00 behind it is taken in. That keeps a frame whose CRC ends in 0x00 whole: its CRC already matches
-one byte before the end. A match on the last byte in `buf` returns `TAKE_FRAME` at once; `take_rtu` does not wait for
-a 0x00. Without a match it returns `TAKE_NEED_MORE`, and `TAKE_BAD` once it has `modbus_base::MAX_FRAME_SIZE` (256)
-bytes.
+one byte before the end. It also means that when a broadcast frame, whose address is 0x00, follows such a frame in
+`buf`, that address byte is counted into the first frame and the second frame loses it. A match on the last byte in
+`buf` returns `TAKE_FRAME` at once; `take_rtu` does not wait for a 0x00. Without a match it returns `TAKE_NEED_MORE`,
+and `TAKE_BAD` once it has `modbus_base::MAX_FRAME_SIZE` (256) bytes.
 
 `modbus_tcp_uart` joins what a writer hands over with it: pieces until the frame is whole, and several frames from one
 write:

@@ -2,6 +2,68 @@
 title: "ESP32"
 ---
 
+## Asking for a build feature
+
+ESPHome builds ESP-IDF without features that most configurations do not use, and lets the user switch more of them
+off under `esp32: framework: advanced:`. A component that depends on one of them asks the `esp32` platform to keep
+it. Never write the sdkconfig flag from the component: the requests of all components are put together, and a
+request wins over the option that disables the feature.
+
+- `esp32.require_vfs_select()`: keep `select()` on file descriptors (`CONFIG_VFS_SUPPORT_SELECT`), for a component
+  that uses `esp_vfs_eventfd` or another VFS select feature.
+- `esp32.require_vfs_dir()`: keep the directory functions (`opendir`, `readdir`, `mkdir`, ...,
+  `CONFIG_VFS_SUPPORT_DIR`).
+- `esp32.require_vfs_termios()`: keep the terminal I/O functions (`CONFIG_VFS_SUPPORT_TERMIOS`), which the
+  `usb_serial_jtag_vfs_*` functions need.
+- `esp32.require_fatfs()`: keep FATFS, also when `disable_fatfs` is set, and build the ESP-IDF `fatfs` component
+  with the components it requires. For SD card and other storage components.
+- `esp32.require_usb_serial_jtag_secondary()`: keep the USB Serial/JTAG secondary console
+  (`CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG`), for a component that writes console output there, as the
+  logger does.
+- `esp32.require_adc_oneshot_iram()`: place the read function of the ADC oneshot driver in IRAM
+  (`CONFIG_ADC_ONESHOT_CTRL_FUNC_IN_IRAM`). While the flash cache is disabled, as it is during the NVS writes of
+  WiFi, BLE, Zigbee or power management, an ADC read from flash crashes. For every component that uses the ADC
+  oneshot driver.
+- `esp32.require_libc_picolibc_newlib_compat()`: keep `CONFIG_LIBC_PICOLIBC_NEWLIB_COMPATIBILITY` on ESP-IDF 6.0
+  and later, for a component that links precompiled Newlib binaries which use the types and symbols of that shim,
+  as Zigbee does. It does nothing on older ESP-IDF versions.
+
+```python
+from esphome.components import esp32
+from esphome.types import ConfigType
+
+
+async def to_code(config: ConfigType) -> None:
+    # The component lists the files of a directory
+    esp32.require_vfs_dir()
+```
+
+Call them from `to_code`. Two of them are read while the `esp32` platform generates its own code:
+`require_adc_oneshot_iram()` and `require_usb_serial_jtag_secondary()` have to be called earlier, during config
+validation (the ADC sensor does) or from code generation that runs before it (the logger's, at `EARLY_INIT`).
+
+The helpers for TLS and crypto are on their own page, [TLS on ESP32](/architecture/components/esp32_tls/).
+
+## Requiring an ESP-IDF version
+
+`esp32.require_idf_version(minimum, feature)` returns a validator for an option that needs ESP-IDF `minimum` or
+newer. It also fails on other platforms than ESP32, and names `feature` in its message:
+
+```python
+from esphome.components import esp32
+import esphome.config_validation as cv
+
+CONF_JTAG_PORT = "jtag_port"
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.Optional(CONF_JTAG_PORT): cv.All(
+            cv.boolean, esp32.require_idf_version(cv.Version(5, 5, 1), CONF_JTAG_PORT)
+        ),
+    }
+)
+```
+
 ## Reading the ESP32 configuration
 
 A component that depends on an `esp32:` setting asks the `esp32` platform for it instead of reading the esp32 config

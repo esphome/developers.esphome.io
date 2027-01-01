@@ -425,6 +425,50 @@ so the call stops it and takes the report over.
 Since reported state never reaches `write_state()`, every write the output sees is a local change, except the very
 first one, which carries the initial state the light core sets up at boot.
 
+### Why the light published
+
+A component that mirrors a light somewhere else (a Zigbee or Matter endpoint, for example) listens with
+`add_remote_values_callback()` and sends the new values out. With `transition_state_publish_interval` set, the light
+also publishes while a transition runs, and such a listener must tell the light's own progress from a new command.
+Call `light.enable_publish_reason()` from `to_code` and read `LightState::get_publish_reason()` in the listener:
+
+```python
+from esphome.components import light
+
+
+async def to_code(config):
+    light.enable_publish_reason()
+```
+
+```cpp
+state->add_remote_values_callback([this, state]() {
+  if (state->get_publish_reason() == light::LightPublishReason::LIGHT_PUBLISH_REASON_CALL) {
+    this->send_command_(state->remote_values);  // a new command or a state mirrored from elsewhere
+  } else {
+    this->report_progress_(state->current_values);
+  }
+});
+```
+
+| Reason | Published for |
+| --- | --- |
+| `LIGHT_PUBLISH_REASON_CALL` | A call, even one that changes nothing, or `set_external_state()` |
+| `LIGHT_PUBLISH_REASON_TRANSITION_STEP` | A step of a transition that publishes on an interval |
+| `LIGHT_PUBLISH_REASON_TRANSITION_END` | The end of a transition that published on an interval |
+| `LIGHT_PUBLISH_REASON_FLASH_END` | The end of a flash that published on an interval; it restores the earlier values |
+
+The reason is only valid inside a remote values listener. A call a listener makes from there publishes with its own
+reason, and the listeners after it see the outer reason again. A brightness move that ends at 0% turns the light off
+with a call, so it ends with `LIGHT_PUBLISH_REASON_CALL`, not `LIGHT_PUBLISH_REASON_TRANSITION_END`. Without the
+define, `get_publish_reason()` does not exist and the light stores nothing for it.
+
+A platform that needs to know which typed light schema a config was built with, such as one that picks a device type
+from it, calls `light.light_type(config)`. It returns the `LightType` the schema recorded, or `None` for a config
+built on the bare `light.LIGHT_SCHEMA`.
+
+`enable_publish_reason()`, `get_publish_reason()` and the public `light_type()` are available in ESPHome 2027.1.0
+and later (esphome/esphome#25220).
+
 ## Exposing multiple lights from one component
 
 Hardware sometimes drives more than one light from a single controller - an LED driver hub might expose a plain

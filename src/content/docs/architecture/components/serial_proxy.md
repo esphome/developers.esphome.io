@@ -5,6 +5,42 @@ title: "Serial proxy"
 `serial_proxy` lets an API client, such as Home Assistant, use a UART on the device as if it were a local serial
 port. The component is experimental; the interface below may change.
 
+## Tapping the port
+
+A tap (`SerialProxyTap`) is a component that sees the bytes going through a proxy's port in both directions. It
+cannot change or block them, but it can send bytes of its own to the device with `write_from_tap()`, for example to
+acknowledge frames sooner than a client could over the network. A proxy has one tap: `set_tap()` keeps only the tap set
+last.
+
+### Python
+
+Reserve the proxy's tap in final validation with `claim_tap()`:
+
+```python
+from esphome.components import serial_proxy
+from esphome.const import CONF_ID
+from esphome.types import ConfigType
+
+DOMAIN = "my_tap"
+CONF_SERIAL_PROXY_ID = "serial_proxy_id"  # cv.use_id(serial_proxy.SerialProxy) in CONFIG_SCHEMA
+
+def _final_validate(config: ConfigType) -> None:
+    serial_proxy.claim_tap(config[CONF_SERIAL_PROXY_ID], f"{DOMAIN} {config[CONF_ID]}")
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+```
+
+The configuration is refused when a second component claims the same proxy. The second argument names your
+component in that error. `serial_proxy` compiles the tap interface in (`USE_SERIAL_PROXY_TAP`) when a proxy is
+tapped, so your component does not add the define.
+
+### C++
+
+Derive from `serial_proxy::SerialProxyTap` and from `Component`, and attach with `set_tap(this)` in `setup()`. The
+callbacks and the rules for writing are described in `serial_proxy.h`.
+
+`claim_tap()` is available in ESPHome 2027.1.0 and later (esphome/esphome#25062).
+
 ## Holding the port
 
 A component on the device that needs the UART for a while, for example to flash firmware to the device behind it, can

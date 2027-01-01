@@ -151,7 +151,9 @@ ignores bridges of other platforms.
 
 `CHUNKED_FRAME_GAP_MS` (50) from the same module is how long a bridge waits after the last chunk from a UART that
 hands over bytes in chunks, such as a TCP or USB UART, before it sends them on. Add it to a wait that starts when such a
-UART receives bytes the bridge forwards.
+UART receives bytes the bridge forwards. A virtual UART pushes its bytes to the bridge without this wait, unless it was
+given to `uart.inherit_settings()`: then it is read like the UART it inherits from, so `modbus_tcp_uart` gets the wait
+of its `tcp_uart`.
 
 `uart.line_time_ms(uart_id, byte_count)` is `wire_time_ms()` for a UART whose bytes really cross a serial line at its
 baud rate. It returns `None` for a UART marked with `uart.mark_unclocked` that has no such line, such as `tcp_uart`,
@@ -187,8 +189,8 @@ async def to_code(config: ConfigType) -> None:
     cg.add(var.set_reply_timeout(1000 + math.ceil(wire_ms)))
 ```
 
-The `modbus_tcp_uart` component proposed in esphome/esphome#20061 sizes its reply and broadcast waits this way, so a
-Modbus TCP request that a bridge forwards to a slow RS-485 line is not timed out before the reply comes back. For the
+The `modbus_tcp_uart` component (esphome/esphome#20061) sizes its reply and broadcast waits this way, so a Modbus TCP
+request that a bridge forwards to a slow RS-485 line is not timed out before the reply comes back. For the
 same times in C++ at run time, see [Character Times](#character-times).
 
 `wire_time_ms()` and `bridged_peers()` are available in ESPHome 2027.1.0 and later (esphome/esphome#24994).

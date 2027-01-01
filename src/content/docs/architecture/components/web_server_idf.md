@@ -162,6 +162,8 @@ The code generation passes the server, as `prometheus` does:
 from esphome.components import web_server_base
 from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
 
+AUTO_LOAD = ["web_server_base"]
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(MyApi),

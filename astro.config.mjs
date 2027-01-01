@@ -107,6 +107,7 @@ export default defineConfig({
                 "architecture/components/modbus_tcp_uart",
                 "architecture/components/tcp_client_link",
                 "architecture/components/tcp_listener",
+                "architecture/components/noise_stream",
                 "architecture/components/tcp_uart",
                 "architecture/components/serial_proxy",
                 "architecture/components/web_server_idf",

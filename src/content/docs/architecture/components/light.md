@@ -452,10 +452,10 @@ state->add_remote_values_callback([this, state]() {
 
 | Reason | Published for |
 | --- | --- |
-| `LIGHT_PUBLISH_REASON_CALL` | A call, even one that changes nothing, or `set_external_state()` |
+| `LIGHT_PUBLISH_REASON_CALL` | A call, even one that changes nothing, or a `set_external_state()` that changes something |
 | `LIGHT_PUBLISH_REASON_TRANSITION_STEP` | A step of a transition that publishes on an interval |
 | `LIGHT_PUBLISH_REASON_TRANSITION_END` | The end of a transition that published on an interval |
-| `LIGHT_PUBLISH_REASON_FLASH_END` | The end of a flash that published on an interval; it restores the earlier values |
+| `LIGHT_PUBLISH_REASON_FLASH_END` | The end of any flash, or a flash that is stopped; it restores the earlier values |
 
 The reason is only valid inside a remote values listener. A call a listener makes from there publishes with its own
 reason, and the listeners after it see the outer reason again. A brightness move that ends at 0% turns the light off

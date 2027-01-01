@@ -135,6 +135,9 @@ A few important details:
 
 - `add_on_press_callback(F &&callback)`: register an additional `void()` callback to run whenever the button is
   pressed, in case you need to react to a press outside of `press_action()` itself.
+- `button.register_press_listener(source, method=(var, Class, "name"))` (Python, in `to_code`): the same for a
+  listener known at build time, kept in flash with no RAM (see
+  [Automations](/architecture/components/automations/#entity-automations-and-listeners-in-flash)).
 - `LOG_BUTTON(prefix, type, obj)`: a convenience macro for `dump_config()` that logs the button in the standard format.
 
 ## Exposing multiple buttons from one component

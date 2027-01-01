@@ -119,6 +119,8 @@ class MyApi : public Component, public AsyncWebHandler {
     web_server_base::global_web_server_base->init();
     web_server_base::global_web_server_base->add_handler(this);
   }
+  // After the network interfaces, like the other users of the web server
+  float get_setup_priority() const override { return setup_priority::WIFI - 1.0f; }
 
   bool canHandle(AsyncWebServerRequest *request) const override {
     char url[AsyncWebServerRequest::URL_BUF_SIZE];
@@ -155,8 +157,8 @@ class MyApi : public Component, public AsyncWebHandler {
 
 The example is for ESP32: on the other platforms the URL is read with `request->url()` instead of `url_to()`.
 
-On ESP32, `send()` and `beginResponse()` support only the status codes 200, 204, 400, 401, 403, 404, 409, 422 and
-503, and send any other code as 500.
+On ESP32, `send()` and `beginResponse()` support only the status codes 200, 204, 400, 401, 403, 404, 405, 409, 422
+and 503, and send any other code as 500.
 
 ### Methods
 
@@ -195,3 +197,4 @@ rejected request never reaches them. `add_handler_without_auth()` skips both che
 meant to be open, such as a captive portal.
 
 PUT and DELETE reach handlers on ESP32 in ESPHome 2027.1.0 and later (esphome/esphome#25018).
+`send(405)` is supported on ESP32 in ESPHome 2027.1.0 and later (esphome/esphome#25030).

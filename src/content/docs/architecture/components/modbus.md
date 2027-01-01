@@ -39,8 +39,9 @@ async def to_code(config: ConfigType) -> None:
             ...
 ```
 
-`modbus.MAX_FRAME_SIZE` (256: address, PDU and CRC) and `modbus.MAX_PDU_SIZE` (253) are the frame limits of
-`modbus_base`, for sizing waits and buffers in Python.
+`modbus.MAX_FRAME_SIZE` (256, the longest RTU frame: address, PDU and CRC) and `modbus.MAX_PDU_SIZE` (253, the
+longest PDU, `MAX_FRAME_SIZE` minus 3) mirror the limits in `modbus_base/modbus_definitions.h`, for sizing waits and
+buffers in Python.
 
 These functions are available in ESPHome 2027.1.0 and later (esphome/esphome#23984). `longest_frame_time_ms()` and
 `MAX_FRAME_SIZE` are available in ESPHome 2027.1.0 and later (esphome/esphome#25159).

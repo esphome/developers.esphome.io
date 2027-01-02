@@ -452,7 +452,7 @@ state->add_remote_values_callback([this, state]() {
 
 | Reason | Published for |
 | --- | --- |
-| `LIGHT_PUBLISH_REASON_CALL` | A call, even one that changes nothing, or a `set_external_state()` that changes something |
+| `LIGHT_PUBLISH_REASON_CALL` | A call, even one that changes nothing, or a `set_external_state()` that changes something or stops an effect |
 | `LIGHT_PUBLISH_REASON_TRANSITION_STEP` | A step of a transition that publishes on an interval |
 | `LIGHT_PUBLISH_REASON_TRANSITION_END` | The end of a transition that published on an interval |
 | `LIGHT_PUBLISH_REASON_FLASH_END` | The end of any flash, or a flash that is stopped; it restores the earlier values |
@@ -460,7 +460,8 @@ state->add_remote_values_callback([this, state]() {
 The reason is only valid inside a remote values listener. A call a listener makes from there publishes with its own
 reason, and the listeners after it see the outer reason again. A brightness move that ends at 0% turns the light off
 with a call, so it ends with `LIGHT_PUBLISH_REASON_CALL`, not `LIGHT_PUBLISH_REASON_TRANSITION_END`. Without the
-define, `get_publish_reason()` does not exist and the light stores nothing for it.
+define (`USE_LIGHT_PUBLISH_REASON`, set by `light.enable_publish_reason()`), `get_publish_reason()` does not exist and
+the light stores nothing for it.
 
 A platform that needs to know which typed light schema a config was built with, such as one that picks a device type
 from it, calls `light.light_type(config)`. It returns the `LightType` the schema recorded, or `None` for a config

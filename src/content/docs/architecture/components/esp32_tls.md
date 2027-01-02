@@ -24,6 +24,30 @@ async def to_code(config):
         esp32.allow_insecure_tls()
 ```
 
+The built-in bundle holds only the roots of certificate authorities with more than 1% market share, which covers
+about 99% of websites (Let's Encrypt, DigiCert, Google, Amazon, ...) and is about 51 KB smaller than the full set.
+The bundle is off until a component asks for it, so it is only built into configurations that verify a server.
+
+## TLS features
+
+TLS itself is compiled in when a component asks for it with `esp32.request_tls()`. The helpers below ask for more
+than the default client.
+
+- `esp32.require_mbedtls_tls_server()`: keep the server side of the handshake, by not selecting
+  `CONFIG_MBEDTLS_TLS_CLIENT_ONLY`. It only has an effect where TLS is compiled in: a component that opens or
+  accepts TLS or DTLS sessions also calls `request_tls()`.
+- `esp32.require_mbedtls_tls13()`: offer TLS 1.3 next to TLS 1.2 (`CONFIG_MBEDTLS_SSL_PROTO_TLS1_3`), where TLS is
+  compiled in. A value the user sets in `sdkconfig_options` wins.
+- `esp32.require_mbedtls_peer_cert()`: keep the certificate of the peer after the handshake
+  (`CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE`). A value the user sets in `sdkconfig_options` wins.
+- `esp32.require_mbedtls_tls_extras(options)`: keep the TLS features that `disable_mbedtls_tls_extras` removes:
+  AES-CCM, deterministic ECDSA signing, static RSA and ECDH key exchange, TLS renegotiation and session tickets.
+  `options` names the entries of `esp32.MBEDTLS_TLS_EXTRA_OPTIONS` to keep; without it, all of them are kept. Also
+  for a TLS client that connects to servers ESPHome cannot vet, as the EAP client of wpa_supplicant does. A value
+  the user sets in `sdkconfig_options` is not overridden.
+- `esp32.require_mbedtls_tls()`: keep the TLS stack of mbedTLS without the esp-tls wrapper, for code that talks to
+  mbedTLS directly (the EAP client of wpa_supplicant). Components that use esp-tls call `request_tls()` instead.
+
 ## Crypto outside TLS
 
 Builds with no TLS user compile TLS out of mbedTLS, and with it the crypto that only TLS needs. On ESP-IDF 6 that
@@ -33,6 +57,12 @@ asks for it:
 - `esp32.require_mbedtls_ecp()`: keep elliptic curve support (ECDH and ECDSA), for example to sign with a P-256 key.
 - `esp32.require_mbedtls_curve25519()`: keep the Curve25519 curve as well, for an X25519 key exchange. It calls
   `require_mbedtls_ecp()` itself, so one call is enough. Zigbee's dynamic link keys use it.
+
+- `esp32.require_mbedtls_sha512()`: keep SHA-384 and SHA-512 (`CONFIG_MBEDTLS_SHA384_C`, `CONFIG_MBEDTLS_SHA512_C`).
+- `esp32.require_mbedtls_pkcs7()`: keep PKCS#7 support (`CONFIG_MBEDTLS_PKCS7_C`).
+
+`require_mbedtls_ecp()` is not needed for WiFi, Bluetooth or secure boot, which select elliptic curve support
+themselves; OpenThread calls it for the host key of SRP.
 
 The other curves stay trimmed, and a value the user sets in `sdkconfig_options` still wins.
 

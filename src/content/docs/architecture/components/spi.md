@@ -68,9 +68,11 @@ Arguments after `config` go to the constructor. A device that only writes to the
 
 For a device that answers on the MOSI line, pass `three_wire=True` to both `spi.register_spi_device()` and
 `spi.final_validate_device_schema()`. `read_registers()`, `read_register()`, `read_array()` and `read_byte()` then read
-from the MOSI pin, while the `transfer` functions do not work, as the device cannot send and receive at once. The bus
-needs `interface: software`, and its MOSI pin must be one of the chip itself, not of an I/O expander. This is available
-in ESPHome 2027.1.0 and later (esphome/esphome#25127).
+from the MOSI pin. The device cannot send and receive at once, so `transfer_array()` logs an error and fills the buffer
+with zeros, and `transfer_byte()` only receives: it drops the byte it was given. The bus needs `interface: software`,
+and its MOSI pin must be a pin of the microcontroller itself, not of an I/O expander. `spi.new_spi_component()` does
+not take `three_wire`; create and register the component yourself, as for `write_only`. This is available in ESPHome
+2027.1.0 and later (esphome/esphome#25127).
 
 ## C++
 

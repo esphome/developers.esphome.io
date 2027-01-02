@@ -108,6 +108,8 @@ See the [Socket Consumption API](/architecture/components/socket_consumption_api
 A component serves requests on the shared web server by adding an `AsyncWebHandler` to `web_server_base`. The
 component lists `web_server_base` in `AUTO_LOAD` and takes the server through its constructor, like `captive_portal`
 and `prometheus`; its `setup()` calls `init()`, which starts the server on its first call, and then `add_handler()`.
+Call `add_handler()` from the main loop; the server may already be answering requests. A handler is never removed, so
+it must stay valid for as long as the device runs.
 `canHandle()` decides whether the handler takes a request, `handleBody()` receives a raw body, and `handleRequest()`
 answers. The first handler whose `canHandle()` returns true gets the request; without one the reply is 404, except
 that `web_server` redirects a GET to its page while its captive portal access point is up.
@@ -226,3 +228,5 @@ meant to be open, such as a captive portal.
 
 PUT and DELETE reach handlers on ESP32 in ESPHome 2027.1.0 and later (esphome/esphome#25018).
 `send(405)` is supported on ESP32 in ESPHome 2027.1.0 and later (esphome/esphome#25030).
+Adding a handler while the server answers requests is safe on ESP32 in ESPHome 2027.1.0 and later
+(esphome/esphome#25197).

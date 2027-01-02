@@ -227,7 +227,8 @@ cv.Optional(CONF_TIMING_BUDGET): cv.uint32_microseconds(min="20000us"),
 All three are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
 
 For data to send or match, which the user gives as a string or as a list of bytes, use `cv.raw_data`. A string becomes
-its UTF-8 bytes, so a `cv.Length()` after it counts bytes, not characters:
+its UTF-8 bytes, so a `cv.Length()` after it counts bytes, not characters. `to_code` gets `bytes` for a string and a
+list of integers for a list:
 
 ```python
 # Before: a validate_raw_data() function in each component

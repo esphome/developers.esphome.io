@@ -117,6 +117,7 @@ export default defineConfig({
                 "architecture/components/openthread",
                 "architecture/components/canopen",
                 "architecture/components/sendspin",
+                "architecture/components/lvgl",
                 "architecture/components/runtime_image",
                 "architecture/components/rtttl",
                 "architecture/components/storage",

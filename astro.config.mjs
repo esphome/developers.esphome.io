@@ -102,6 +102,7 @@ export default defineConfig({
                 "architecture/components/esp32_tls",
                 "architecture/components/esp32",
                 "architecture/components/esp32_rmt",
+                "architecture/components/rp2",
                 "architecture/components/ipv4_allow",
                 "architecture/components/modbus",
                 "architecture/components/modbus_tcp_uart",

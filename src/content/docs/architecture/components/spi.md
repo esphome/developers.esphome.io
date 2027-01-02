@@ -66,6 +66,26 @@ Arguments after `config` go to the constructor. A device that only writes to the
 `spi.register_spi_device(var, config, write_only=True)` itself, after creating and registering the component.
 [I2C](/architecture/components/i2c#python) and [UART](/architecture/components/uart#python) have the same helper.
 
+For a device that answers on the MOSI line, pass `three_wire=True` to both `spi.register_spi_device()` and
+`spi.final_validate_device_schema()`. `read_registers()`, `read_register()`, `read_array()` and `read_byte()` then read
+from the MOSI pin. The device cannot send and receive at once, so `transfer_array()` logs an error and fills the buffer
+with zeros, and `transfer_byte()` only receives: it drops the byte it was given. The bus needs `interface: software`,
+and its MOSI pin must be a pin of the microcontroller itself, not of an I/O expander. `spi.new_spi_component()` does
+not take `three_wire`; create and register the component yourself, as for `write_only`. This is available in ESPHome
+2027.1.0 and later (esphome/esphome#25127).
+
+```python
+FINAL_VALIDATE_SCHEMA = spi.final_validate_device_schema(
+    "my_radio", require_mosi=True, require_miso=False, three_wire=True
+)
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    await spi.register_spi_device(var, config, three_wire=True)
+```
+
 ## C++
 
 The C++ class for this example component is quite simple.

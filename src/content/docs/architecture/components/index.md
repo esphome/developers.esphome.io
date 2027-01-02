@@ -228,7 +228,8 @@ All three are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
 
 For data to send or match, which the user gives as a string or as a list of bytes, use `cv.raw_data`. A string becomes
 its UTF-8 bytes, so a `cv.Length()` after it counts bytes, not characters. `to_code` gets `bytes` for a string and a
-list of integers for a list:
+list of integers for a list. With `cv.templatable()` around it, as below, a `!lambda` is passed on unchanged; see
+[Byte payloads](/architecture/components/automations/#byte-payloads) for how to handle all of these:
 
 ```python
 # Before: a validate_raw_data() function in each component

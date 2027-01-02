@@ -29,4 +29,5 @@ It also returns `True` for unknown board IDs so custom boards can pass validatio
 
 Always check that allocation succeeds at runtime. The board may lack a PSRAM chip or have too little free memory.
 
-[esphome/esphome#25199](https://github.com/esphome/esphome/pull/25199) targets ESPHome 2027.1.0.
+`rp2.board_id_has_psram()` is available in ESPHome 2027.1.0 and later
+([esphome/esphome#25199](https://github.com/esphome/esphome/pull/25199)).

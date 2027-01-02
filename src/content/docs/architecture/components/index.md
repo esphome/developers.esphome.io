@@ -226,6 +226,20 @@ cv.Optional(CONF_TIMING_BUDGET): cv.uint32_microseconds(min="20000us"),
 
 All three are available in ESPHome 2027.1.0 and later (esphome/esphome#23923).
 
+For data to send or match, which the user gives as a string or as a list of bytes, use `cv.raw_data`. A string becomes
+its UTF-8 bytes, so a `cv.Length()` after it counts bytes, not characters. `to_code` gets `bytes` for a string and a
+list of integers for a list. With `cv.templatable()` around it, as below, a `!lambda` is passed on unchanged; see
+[Byte payloads](/architecture/components/automations/#byte-payloads) for how to handle all of these:
+
+```python
+# Before: a validate_raw_data() function in each component
+
+# After
+cv.Required(CONF_DATA): cv.templatable(cv.All(cv.raw_data, cv.Length(max=64))),
+```
+
+`cv.raw_data` is available in ESPHome 2027.1.0 and later (esphome/esphome#25241).
+
 #### Code generation
 
 The `to_code` method is called after the entire configuration has been validated. It is given the parsed `config`
